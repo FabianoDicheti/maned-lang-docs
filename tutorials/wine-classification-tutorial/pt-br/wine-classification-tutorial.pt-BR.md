@@ -868,4 +868,3 @@ x86-64 real num worker, em vez de `host = "local"`.
 `quantres = 2`) ou `xgboost` (binário, Tier A, pode ser roteado como a regressão
 logística).
 
-
