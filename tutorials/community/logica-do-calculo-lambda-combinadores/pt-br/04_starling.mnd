@@ -1,0 +1,41 @@
+# ============================================================================
+# 04_starling.mnd - O starling, derivado, e as leis conferidas por computacao
+# ----------------------------------------------------------------------------
+#   S  starling  λf.λg.λx. f x (g x)     x dup g f
+#
+# A documentacao nao traz grafia postfix para o S; esta foi derivada: o `dup`
+# entrega x duas vezes, g consome a copia de cima, e f recebe x e (g x).
+# Um valor, usado duas vezes: uma do jeito que esta, outra transformada.
+#
+# S K K = I: com f = drop (o kestrel), g e calculado e jogado fora.
+#
+# Como conferir uma lei sem comparar funcoes? Computando: `==` devolve uma
+# mascara 0/1, entao uma saida `lei_*` toda em 1 diz que a lei vale para
+# aquela entrada (uma verificacao, nao uma prova).
+#
+# (O flow nao pode se chamar `starling`: os nomes dos passaros sao
+# reservados, e flows, operacoes e combinadores dividem um so namespace.)
+#
+# RODAR:  maned-run 04_starling.mnd
+# ============================================================================
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+
+in::x = [[10,20],[30,40]];
+in::y = [[99, 1],[ 7,77]];
+
+calc::lambda_flow starling_em_acao(x, y) {
+    x y elemwise_sub z =                        # alguns negativos, para o relu agir
+    z dup relu elemwise_add starling_z =        # S : f = soma, g = relu -> z + relu(z)
+    z dup relu drop skk_e_identidade =          # S K g = I : relu(z) e calculado e descartado
+} return z, starling_z, skk_e_identidade;
+
+calc::lambda_flow leis(x, y) {
+    x y drop x == lei_k =                                     # K x y = x
+    x y swap drop y == lei_ki =                               # KI x y = y
+    x dup elemwise_add x 2 mul == lei_w =                     # W (+) x = x + x
+    x y swap elemwise_sub y x elemwise_sub == lei_c =         # C f x y = f y x
+    x dup relu elemwise_add x x relu elemwise_add == lei_s =  # S f g x = f x (g x)
+    x dup relu drop x == lei_skk =                            # S K K = I
+} return lei_k, lei_ki, lei_w, lei_c, lei_s, lei_skk;

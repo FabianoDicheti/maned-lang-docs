@@ -1,0 +1,2 @@
+flow 'fatorial_direto' outputs:
+fat : scalar = 0

@@ -1,0 +1,63 @@
+# ============================================================================
+# 05_booleans.mnd - Church booleans without functions
+# ----------------------------------------------------------------------------
+# In the λ-calculus:   TRUE = K = λa.λb. a      FALSE = KI = λa.λb. b
+#                      IF c a b = c a b         (the boolean IS the choice)
+#
+# A Maned value is an integer tensor, never a function, so a predicate returns
+# a 0/1 MASK and the choice becomes branch-free arithmetic:
+#
+#     pick(c, a, b) = c*a + (1-c)*b         c = 1 is K, c = 0 is KI
+#
+# With `pick` as IF, the logical operators are literally the classic λ-terms,
+# written in postfix:
+#
+#     NOT p   = p FALSE TRUE   ->  p 0 1 pick
+#     AND p q = p q p          ->  p q p pick
+#     OR  p q = p p q          ->  p dup q pick
+#
+# Keep one thing for later: `pick` ALWAYS computes both branches.
+#
+# RUN:  maned-run 05_booleans.mnd
+# ============================================================================
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+
+in::p = [1, 1, 0, 0];          # every combination of p and q at once:
+in::q = [1, 0, 1, 0];          # the truth table is a vector
+in::x = [[10,20],[30,40]];
+in::y = [[99, 1],[ 7,77]];
+
+# IF = λc.λa.λb. c a b
+calc::lambda_flow pick(c, a, b) {
+    c a elemwise_mul k_branch =               # the TRUE branch, switched on by c
+    1 c sub b elemwise_mul ki_branch =        # the FALSE branch, switched on by 1-c
+    k_branch ki_branch elemwise_add r =
+} return r;
+
+calc::lambda_flow truth_table(p, q) {
+    p 0 1 pick not_p =                        # NOT p   = p FALSE TRUE
+    p q p pick p_and_q =                      # AND p q = p q p
+    p dup q pick p_or_q =                     # OR  p q = p p q
+} return p, q, not_p, p_and_q, p_or_q;
+
+calc::lambda_flow church_if(x, y) {
+    1 x y pick one_picks_x =                  # K x y  = x
+    0 x y pick zero_picks_y =                 # KI x y = y
+
+    x y > c =                                 # a predicate: 1 where x > y
+    c x y pick larger =                       # IF (x>y) x y = elementwise max
+    c x y swap pick smaller =                 # C swaps the branches: min
+} return one_picks_x, zero_picks_y, c, larger, smaller;
+
+# The Church versions agree with Maned's native operators.
+calc::lambda_flow laws(p, q, x, y) {
+    p 0 1 pick p not == law_not =
+    p q p pick p q and == law_and =
+    p dup q pick p q or == law_or =
+    1 x y pick x == law_true_is_k =
+    0 x y pick y == law_false_is_ki =
+    x y > x y swap pick  x y > not x y pick == law_cardinal_is_not =
+} return law_not, law_and, law_or, law_true_is_k, law_false_is_ki,
+         law_cardinal_is_not;

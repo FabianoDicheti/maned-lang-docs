@@ -1,0 +1,26 @@
+# ============================================================================
+# 01_reading.mnd - How to read one line of Maned
+# ----------------------------------------------------------------------------
+# Every line in a flow body has the same shape:
+#
+#     <values and operations, in postfix>   <new name>   =
+#
+# The operands come first, then the operation, and the name at the end is
+# where the result goes. A word on its own is a value (a parameter or an
+# earlier result); a word followed by `=` is a NEW name being bound.
+#
+# RUN:  maned-run 01_reading.mnd
+# ============================================================================
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+
+in::x = [[10,20],[30,40]];
+in::y = [[99, 1],[ 7,77]];
+
+calc::lambda_flow reading(x, y) {
+    x same =                          # one value, no operation: just a new name
+    x y elemwise_add total =          # two values, then the op, then the name
+    total 2 mul doubled =             # a result is a value like any other
+    x y elemwise_add 2 mul in_one =   # the same thing without naming the middle
+} return same, total, doubled, in_one;

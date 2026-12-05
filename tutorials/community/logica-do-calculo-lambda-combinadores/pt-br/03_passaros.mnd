@@ -1,0 +1,42 @@
+# ============================================================================
+# 03_passaros.mnd - Os passaros que voce escreve em vez de chamar
+# ----------------------------------------------------------------------------
+#   Passaro     Termo λ                 Maned postfix
+#   I  identity λx. x                   x
+#   K  kestrel  λx.λy. x                x y drop
+#   KI kite     λx.λy. y                x y swap drop
+#   W  warbler  λf.λx. f x x            x dup f
+#   C  cardinal λf.λx.λy. f y x         x y swap f
+#   B  bluebird λf.λg.λx. f (g x)       x g f
+#   T  thrush   λx.λf. f x              x f
+#
+# Em W, C, B e T o f e o g sao operacoes escritas no codigo: o Maned e de
+# primeira ordem, entao o combinador vira o FORMATO da expressao.
+# Chamar um passaro pelo nome (`x y kestrel`) e recusado - ver recusados/. Os
+# nomes dos passaros sao reservados, entao tambem nao servem de nome de saida.
+#
+# RODAR:  maned-run 03_passaros.mnd
+# ============================================================================
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+
+in::x = [[10,20],[30,40]];
+in::y = [[99, 1],[ 7,77]];
+
+calc::lambda_flow passaros(x, y) {
+    x mesmo =                                   # I  : o proprio valor
+    x y drop kestrel_fica_x =                   # K  : empilha os dois, descarta o 2o
+    x y swap drop kite_fica_y =                 # KI : troca antes, depois descarta
+
+    x dup elemwise_add warbler_dobra =          # W  : f = soma,   x + x
+    x dup matmul warbler_quadrado =             # W  : f = matmul, x . x
+
+    x y elemwise_sub cardinal_antes =           # f x y = x - y
+    x y swap elemwise_sub cardinal_depois =     # C  : f y x = y - x
+
+    x transpose relu bluebird_compoe =          # B  : g = transpose, depois f = relu
+    x transpose thrush_aplica =                 # T  : x f - o proprio postfix
+} return mesmo, kestrel_fica_x, kite_fica_y, warbler_dobra,
+         warbler_quadrado, cardinal_antes, cardinal_depois, bluebird_compoe,
+         thrush_aplica;

@@ -1,0 +1,11 @@
+# ESPERA: lambda expressions (x => body / lambda ... end) are retracted
+# A lambda anonima foi especificada, nunca implementada, e retirada (E017).
+# A abstracao que ficou e o calc::lambda_flow com nome.
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+in::x = 1;
+in::y = 2;
+calc::lambda_flow f(x) {
+    x => x r =
+} return r;

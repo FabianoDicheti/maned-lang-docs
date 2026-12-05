@@ -1,0 +1,11 @@
+# ESPERA: mockingbird
+# M x = x x (auto-aplicacao) e reservado sem implementacao: um valor em
+# Maned e um tensor de inteiros, nunca uma funcao, entao nada se aplica a si.
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+in::x = 1;
+in::y = 2;
+calc::lambda_flow f(x) {
+    x mockingbird r =
+} return r;

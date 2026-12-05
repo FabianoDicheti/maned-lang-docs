@@ -1,0 +1,41 @@
+# ============================================================================
+# 04_starling.mnd - The starling, derived, and the laws checked by computing
+# ----------------------------------------------------------------------------
+#   S  starling  λf.λg.λx. f x (g x)     x dup g f
+#
+# The documentation gives no postfix spelling for S; this one is derived:
+# `dup` hands over x twice, g consumes the top copy, and f receives x and
+# (g x). One value, used twice: once as it is and once transformed.
+#
+# S K K = I: with f = drop (the kestrel), g is computed and thrown away.
+#
+# How do you check a law without comparing functions? By computing: `==`
+# returns a 0/1 mask, so a `law_*` output made only of 1s says the law holds
+# for that input (a check, not a proof).
+#
+# (The flow cannot be called `starling`: bird names are reserved, and flows,
+# ops and combinators share one namespace.)
+#
+# RUN:  maned-run 04_starling.mnd
+# ============================================================================
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+
+in::x = [[10,20],[30,40]];
+in::y = [[99, 1],[ 7,77]];
+
+calc::lambda_flow starling_at_work(x, y) {
+    x y elemwise_sub z =                        # some negatives, so relu does something
+    z dup relu elemwise_add starling_z =        # S : f = add, g = relu -> z + relu(z)
+    z dup relu drop skk_is_identity =           # S K g = I : relu(z) is computed, dropped
+} return z, starling_z, skk_is_identity;
+
+calc::lambda_flow laws(x, y) {
+    x y drop x == law_k =                                     # K x y = x
+    x y swap drop y == law_ki =                               # KI x y = y
+    x dup elemwise_add x 2 mul == law_w =                     # W (+) x = x + x
+    x y swap elemwise_sub y x elemwise_sub == law_c =         # C f x y = f y x
+    x dup relu elemwise_add x x relu elemwise_add == law_s =  # S f g x = f x (g x)
+    x dup relu drop x == law_skk =                            # S K K = I
+} return law_k, law_ki, law_w, law_c, law_s, law_skk;

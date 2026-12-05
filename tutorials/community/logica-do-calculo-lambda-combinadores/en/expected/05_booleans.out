@@ -1,0 +1,19 @@
+flow 'truth_table' outputs:
+p : [4] = [1, 1, 0, 0]
+q : [4] = [1, 0, 1, 0]
+not_p : [4] = [0, 0, 1, 1]
+p_and_q : [4] = [1, 0, 0, 0]
+p_or_q : [4] = [1, 1, 1, 0]
+flow 'church_if' outputs:
+one_picks_x : [2x2] = [10, 20, 30, 40]
+zero_picks_y : [2x2] = [99, 1, 7, 77]
+c : [2x2] = [0, 1, 1, 0]
+larger : [2x2] = [99, 20, 30, 77]
+smaller : [2x2] = [10, 1, 7, 40]
+flow 'laws' outputs:
+law_not : [4] = [1, 1, 1, 1]
+law_and : [4] = [1, 1, 1, 1]
+law_or : [4] = [1, 1, 1, 1]
+law_true_is_k : [2x2] = [1, 1, 1, 1]
+law_false_is_ki : [2x2] = [1, 1, 1, 1]
+law_cardinal_is_not : [2x2] = [1, 1, 1, 1]

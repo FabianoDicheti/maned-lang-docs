@@ -1,0 +1,7 @@
+# Scripts, programs and recorded outputs run under sh on Linux/macOS/WSL:
+# keep LF even in a Windows checkout, or check.sh and the diffs break.
+*.sh  text eol=lf
+*.mnd text eol=lf
+*.out text eol=lf
+*.py  text eol=lf
+*.md  text eol=lf

@@ -1,0 +1,11 @@
+# EXPECT: in-body recursion requires a declared bound
+# A flow may call itself only under @unroll(n): no bound, no recursion.
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+in::x = 1;
+in::y = 2;
+calc::lambda_flow f(x) {
+    x 1 add y =
+    y f r =
+} return r;

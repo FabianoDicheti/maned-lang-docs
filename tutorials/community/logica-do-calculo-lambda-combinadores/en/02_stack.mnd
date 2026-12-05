@@ -1,0 +1,33 @@
+# ============================================================================
+# 02_stack.mnd - The stack, and the six words that rearrange it
+# ----------------------------------------------------------------------------
+# Reading left to right, every value is PUSHED onto a stack, and every
+# operation POPS what it needs and pushes its result. A binary op takes the
+# second-from-top as its left operand and the top as its right one, so
+# `a b elemwise_sub` is a - b.
+#
+#   dup   a      -> a a          swap  a b   -> b a
+#   drop  a b    -> a            over  a b   -> a b a
+#   rot   a b c  -> b c a        -rot  a b c -> c a b
+#
+# Each line below is independent and starts from an empty stack. The first
+# three push only a and b; the last two push a, b AND c. Each line ends with
+# `swap drop` where needed so exactly one value is left for the name.
+#
+# RUN:  maned-run 02_stack.mnd
+# ============================================================================
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+
+in::a = 100;
+in::b = 20;
+in::c = 3;
+
+calc::lambda_flow stack(a, b, c) {
+    a b elemwise_sub plain =                            #  a b       -> a - b
+    a b swap elemwise_sub with_swap =                   #  b a       -> b - a
+    a b over elemwise_sub swap drop with_over =         #  a b a     -> a (b - a) -> b - a
+    a b c rot elemwise_sub swap drop with_rot =         #  b c a     -> b (c - a) -> c - a
+    a b c -rot elemwise_sub swap drop with_minus_rot =  #  c a b     -> c (a - b) -> a - b
+} return plain, with_swap, with_over, with_rot, with_minus_rot;

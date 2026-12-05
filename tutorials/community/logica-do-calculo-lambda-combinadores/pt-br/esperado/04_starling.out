@@ -1,0 +1,11 @@
+flow 'starling_em_acao' outputs:
+z : [2x2] = [-89, 19, 23, -37]
+starling_z : [2x2] = [-89, 38, 46, -37]
+skk_e_identidade : [2x2] = [-89, 19, 23, -37]
+flow 'leis' outputs:
+lei_k : [2x2] = [1, 1, 1, 1]
+lei_ki : [2x2] = [1, 1, 1, 1]
+lei_w : [2x2] = [1, 1, 1, 1]
+lei_c : [2x2] = [1, 1, 1, 1]
+lei_s : [2x2] = [1, 1, 1, 1]
+lei_skk : [2x2] = [1, 1, 1, 1]
