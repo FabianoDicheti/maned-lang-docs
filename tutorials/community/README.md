@@ -13,7 +13,7 @@ not, so what is merged here stays. How to contribute is in
 
 | Project | Author | What it shows |
 |---|---|---|
-| _yours could be first_ | | |
+| [Maned Rescue](maned-rescue/) | [@PedroLeuchs](https://github.com/PedroLeuchs), [@gaatsu](https://github.com/gaatsu), [@DanielRossano](https://github.com/DanielRossano), [@JorgeLFGuedes](https://github.com/JorgeLFGuedes) | Build a Markov search map from an LKP, terrain, and river data. English and Brazilian Portuguese. |
 
 <!-- Add a row for your project in the same pull request, keeping the table
      alphabetical by folder name. -->
