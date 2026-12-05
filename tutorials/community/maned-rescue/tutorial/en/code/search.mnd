@@ -1,0 +1,165 @@
+# 1. Inputs and states
+mnd::quantmax=30000;
+mnd::quantmin=-30000;
+mnd::quantres=4;
+
+in::idx = 21 range;
+in::lkp = csv("dados/lkp.csv");
+in::fine_elevation = csv("dados/altitude_fina.csv");
+in::river = csv("dados/rio.csv");
+in::move_q = 6250;
+in::river_bonus_q = 20000;
+in::radius2 = [[121, 961, 3364, 12769]];
+in::lpb_target = [[2500, 5000, 7500, 9500]];
+
+calc::lambda_flow states(idx, lkp, fine_elevation, river) {
+    idx {rows: 21, cols: 1} reshape column =
+    idx {rows: 1, cols: 21} reshape line =
+    column column == ones_col =
+    line line == ones_row =
+    column ones_row matmul grid_row =
+    ones_col line matmul grid_col =
+    grid_row {rows: 441, cols: 1} reshape row =
+    grid_col {rows: 441, cols: 1} reshape col =
+
+    fine_elevation {kernel_size: 3, stride: 3} avgpool2d coarse =
+    coarse {rows: 441, cols: 1} reshape zq =
+    row row == unit_vec =
+    unit_vec 10000 scalar_mul scale =
+    zq scale elemwise_div elevation =
+    river {rows: 1, cols: 441} reshape water =
+
+    lkp {rows: 1, cols: 441} reshape seed =
+    seed 10000 scalar_mul p0 =
+    p0 tensor_sum initial_mass =
+    initial_mass 100000000 == lkp_ok =
+} return row, col, elevation, water, p0, lkp_ok;
+
+# 2. A dense transition matrix: origins in rows, destinations in columns
+calc::lambda_flow transitions(row, col, elevation, water, move_q, river_bonus_q) {
+    row row == ones_col =
+    ones_col transpose ones_row =
+    row ones_row matmul from_row =
+    row transpose to_row_vec =
+    ones_col to_row_vec matmul to_row =
+    col ones_row matmul from_col =
+    col transpose to_col_vec =
+    ones_col to_col_vec matmul to_col =
+    from_row to_row sub dr =
+    from_col to_col sub dc =
+    dr dr elemwise_mul dr2 =
+    dc dc elemwise_mul dc2 =
+    dr2 dc2 add distance2 =
+    distance2 1 == neighbor =
+    distance2 0 == same_cell =
+
+    elevation ones_row matmul from_z =
+    elevation transpose to_z_vec =
+    ones_col to_z_vec matmul to_z =
+    from_z to_z sub delta_z =
+    delta_z relu downhill =
+    # 20 m drop per 100 m step adds 1.0; cap at 4.0.
+    downhill 500 scalar_mul slope_q =
+    slope_q -40000 add above_cap =
+    above_cap relu excess =
+    slope_q excess sub slope_bonus =
+    ones_col water matmul to_water =
+    to_water 10000 == river_mask =
+    river_mask river_bonus_q mul water_bonus =
+    slope_bonus water_bonus add bonuses =
+    bonuses 10000 add attraction_all =
+    attraction_all neighbor elemwise_mul attraction =
+
+    attraction {axis: 1} tensor_sum sum_a =
+    sum_a {rows: 441, cols: 1} reshape sum_col =
+    sum_col ones_row matmul sum_matrix =
+    attraction move_q mul numerator =
+    numerator sum_matrix elemwise_div move =
+    move {axis: 1} tensor_sum moving =
+    moving {rows: 441, cols: 1} reshape moving_col =
+    moving_col ones_row matmul moving_matrix =
+    same_cell same_cell == ones_matrix =
+    ones_matrix 10000 scalar_mul unit_q =
+    unit_q moving_matrix sub remaining =
+    same_cell remaining elemwise_mul stay =
+    move stay add P =
+
+    P {axis: 1} tensor_sum row_sum =
+    row_sum 10000 == valid_rows =
+    valid_rows tensor_sum valid_count =
+    valid_count 441 == rows_ok =
+} return P, rows_ok;
+
+# 3. Propagate once, then compose eight steps into a day
+calc::lambda_flow advance(p, P) {
+    p p == unit_vec =
+    unit_vec 10000 scalar_mul scale =
+    p scale elemwise_div hi =
+    hi scale elemwise_mul hi_scaled =
+    p hi_scaled sub lo =
+    hi P matmul next_hi =
+    lo P matmul next_lo_raw =
+    next_lo_raw scale elemwise_div next_lo =
+    next_hi next_lo add next =
+} return next;
+
+calc::lambda_flow day(p, P) {
+    repeat(8):
+      p P advance p =
+    end
+} return p;
+
+calc::lambda_flow forecast(p0, P) {
+    p0 P day d1 =
+    d1 P day d2 =
+    d2 P day d3 =
+    d3 P day d4 =
+    d4 P day d5 =
+    d5 P day d6 =
+    d6 P day d7 =
+    d7 tensor_sum final_mass =
+    final_mass 99975304 >= mass_ok =
+    d1 {rows: 21, cols: 21} reshape mapa_d1 =
+    d2 {rows: 21, cols: 21} reshape mapa_d2 =
+    d3 {rows: 21, cols: 21} reshape mapa_d3 =
+    d4 {rows: 21, cols: 21} reshape mapa_d4 =
+    d5 {rows: 21, cols: 21} reshape mapa_d5 =
+    d6 {rows: 21, cols: 21} reshape mapa_d6 =
+    d7 {rows: 21, cols: 21} reshape mapa_d7 =
+} return mapa_d1, mapa_d2, mapa_d3, mapa_d4, mapa_d5, mapa_d6, mapa_d7, final_mass, mass_ok;
+
+out::mapa_d1 = csv("saida/mapa_d1.csv");
+out::mapa_d2 = csv("saida/mapa_d2.csv");
+out::mapa_d3 = csv("saida/mapa_d3.csv");
+out::mapa_d4 = csv("saida/mapa_d4.csv");
+out::mapa_d5 = csv("saida/mapa_d5.csv");
+out::mapa_d6 = csv("saida/mapa_d6.csv");
+out::mapa_d7 = csv("saida/mapa_d7.csv");
+
+# 4. Compare modeled day-7 occupancy with the published reference rings
+calc::lambda_flow reference_rings(row, col, p0, mapa_d7, radius2, lpb_target) {
+    row row == unit_col =
+    radius2 radius2 == unit_row =
+    p0 100000000 == origin =
+    origin row matmul r0 =
+    origin col matmul c0 =
+    unit_col r0 matmul ref_row =
+    unit_col c0 matmul ref_col =
+    row ref_row sub dr =
+    col ref_col sub dc =
+    dr dr elemwise_mul dr2 =
+    dc dc elemwise_mul dc2 =
+    dr2 dc2 add d2 =
+    d2 unit_row matmul d_square =
+    unit_col radius2 matmul limits =
+    d_square limits <= inside =
+
+    mapa_d7 {rows: 1, cols: 441} reshape p7 =
+    p7 inside matmul ring_mass =
+    unit_row 10000 scalar_mul scale =
+    ring_mass scale elemwise_div modeled =
+    modeled lpb_target sub difference =
+} return modeled, difference;
+
+out::modeled = csv("saida/lpb_modeled_d7.csv");
+out::difference = csv("saida/lpb_difference_d7.csv");

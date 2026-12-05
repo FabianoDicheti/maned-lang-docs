@@ -1,0 +1,124 @@
+# sintetico.mnd — gera um relevo sintético em dados/
+#
+# Duas resoluções:
+#   altitude_fina.csv  [63x63]  3 pontos por célula em cada direção (~33 m)
+#   rio, trilha, estrada, lkp [21x21]  uma máscara por célula de 100 m
+#
+# Fórmula, em unidades de célula (I = linha, J = coluna da grade 21x21):
+#   alt = 600 - 10·I + 25·|J - 13| + morro + platô
+#   morro = relu(450 - 35·(|I-5| + |J-4|))          pico em (5,4)
+#   platô = 180 m a oeste da coluna 8, descendo em rampa a partir da linha 10;
+#           a borda leste do platô (linhas 0..12) é um paredão
+#   rio na coluna 13; trilha desce a coluna 4 e vira leste na linha 17
+#   LKP na trilha, em (6,4)
+# Na grade fina usamos I3 = 3·I (o ponto fino k fica em I3 = k - 1) e
+# dividimos por 3 no fim: sem frações.
+#
+# Rodar:  maned-run sintetico.mnd
+
+mnd::quantmax=30000;
+mnd::quantmin=-30000;
+mnd::quantres=4;
+
+in::idx  = 21 range;             # 0..20 cru
+in::idxf = 63 range;             # 0..62 cru
+in::cel  = [[1000000]];          # lado da célula: 100.0 m (escala q)
+
+calc::lambda_flow modulo(d) {
+    d relu pos =
+    d -1 scalar_mul relu neg =
+    pos neg add m =
+} return m;
+
+# --- altitude fina [63x63] em metros (cru)
+calc::lambda_flow relevo_fino(idxf) {
+    idxf {rows: 63, cols: 1} reshape col =
+    idxf {rows: 1, cols: 63} reshape lin =
+    col col == um_c =
+    lin lin == um_l =
+    col um_l matmul K =                          # linha fina
+    um_c lin matmul L =                          # coluna fina
+    K -1 add I3 =                                # 3·I
+    L -1 add J3 =                                # 3·J
+    K K == O =
+    O 3 scalar_mul tres =                        # TENSOR de 3
+
+    # vale: (-10·I3 + 25·|J3 - 39|) / 3
+    I3 -10 scalar_mul v1 =
+    J3 -39 add dj =
+    dj modulo adj =
+    adj 25 scalar_mul v2 =
+    v1 v2 add v3 =
+    v3 tres elemwise_div v4 =
+    v4 600 add vale =
+
+    # morro: relu(450 - 35·(|I3-15| + |J3-12|)/3)
+    I3 -15 add di =
+    di modulo adi =
+    J3 -12 add dj2 =
+    dj2 modulo adj2 =
+    adi adj2 add dist =
+    dist 35 scalar_mul m1 =
+    m1 tres elemwise_div m2 =
+    m2 -1 scalar_mul m3 =
+    m3 450 add m4 =
+    m4 relu morro =
+
+    # platô: min(180, relu(10·(48 - I3))) onde coluna fina <= 23 (J <= 7)
+    I3 -10 scalar_mul r0 =
+    r0 480 add r1 =
+    r1 relu rampa =
+    rampa -1 scalar_mul r2 =
+    r2 180 add r3 =
+    r3 relu r4 =
+    r4 -1 scalar_mul r5 =
+    r5 180 add altura =                          # min(180, rampa)
+    L 23 <= oeste =
+    altura oeste elemwise_mul plato =
+
+    vale morro add a1 =
+    a1 plato add alt_m =
+    alt_m 10000 scalar_mul altitude_fina =       # escala q
+} return altitude_fina;
+
+# --- máscaras [21x21]
+calc::lambda_flow mascaras(idx, cel) {
+    idx {rows: 21, cols: 1} reshape col =
+    idx {rows: 1, cols: 21} reshape lin =
+    col col == um_c =
+    lin lin == um_l =
+    col um_l matmul I =
+    um_c lin matmul J =
+
+    J 13 == rio0 =
+    J 4 == t_col =
+    I 6 >= t_ini =
+    I 17 <= t_fim =
+    t_col t_ini and t1 =
+    t1 t_fim and trecho1 =
+    I 17 == t_lin =
+    J 4 >= t_esq =
+    J 12 <= t_dir =
+    t_lin t_esq and t2 =
+    t2 t_dir and trecho2 =
+    trecho1 trecho2 or trilha0 =
+    I 6 == l6 =
+    J 4 == c4 =
+    l6 c4 and lkp0 =
+
+    rio0 10000 scalar_mul rio =
+    rio0 10000 scalar_mul agua =                 # sintético: água = rio
+    trilha0 10000 scalar_mul trilha =
+    lkp0 10000 scalar_mul lkp =
+    I I sub estrada =                            # sintético: sem estrada (grade de zeros)
+    cel cel add c2 =
+    c2 cel sub celula =                          # só repassa (vira saída)
+} return rio, agua, trilha, estrada, lkp, celula;
+
+out::altitude_fina = csv("dados/altitude_fina.csv");
+out::rio           = csv("dados/rio.csv");
+out::agua          = csv("dados/agua.csv");
+out::trilha        = csv("dados/trilha.csv");
+out::estrada       = csv("dados/estrada.csv");
+out::lkp          = csv("dados/lkp.csv");
+out::celula        = csv("dados/celula.csv");

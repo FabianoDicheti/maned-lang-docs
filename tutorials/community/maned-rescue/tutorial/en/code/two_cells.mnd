@@ -1,0 +1,14 @@
+mnd::quantmax=30000;
+mnd::quantmin=-30000;
+mnd::quantres=4;
+
+in::p0 = [[10000, 0]];
+in::P = [[7500, 2500], [5000, 5000]];
+in::scale = [[10000, 10000]];
+
+calc::lambda_flow propagate(p0, P, scale) {
+    p0 P matmul raw1 =
+    raw1 scale elemwise_div p1 =
+    p1 P matmul raw2 =
+    raw2 scale elemwise_div p2 =
+} return p1, p2;
