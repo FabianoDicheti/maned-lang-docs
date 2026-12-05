@@ -1,0 +1,16 @@
+flow 'numerals' outputs:
+zero : scalar = 10
+n1 : scalar = 11
+n2 : scalar = 12
+n3 : scalar = 13
+succ_three : scalar = 14
+three_plus_two : scalar = 15
+two_x_three : scalar = 16
+power : scalar = 8
+unroll_3 : scalar = 13
+flow 'laws' outputs:
+law_succ : scalar = 1
+law_add_commutes : scalar = 1
+law_mul_is_composition : scalar = 1
+law_unroll_is_numeral : scalar = 1
+law_pow : scalar = 1

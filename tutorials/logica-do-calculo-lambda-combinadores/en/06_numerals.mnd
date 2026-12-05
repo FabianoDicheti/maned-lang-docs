@@ -1,0 +1,101 @@
+# ============================================================================
+# 06_numerals.mnd - Church numerals: "the number n is doing f, n times"
+# ----------------------------------------------------------------------------
+# In the λ-calculus:   n = λf.λx. f (f (... (f x)))      (n times)
+#
+# In Maned, "apply f n times" is exactly `repeat(n)` (or `@unroll(n)`):
+#
+#   Church                         Maned
+#   ZERO = KI = λf.λx. x           just `x` (repeat(0) is REFUSED: 1..256)
+#   THREE f x = f (f (f x))        repeat(3): x f x = end
+#   SUCC n = λf.λx. f (n f x)      x three plus_one     (B: one after the other)
+#   ADD m n = λf.λx. m f (n f x)   x three two          (B again: compose = add)
+#   MUL m n = λf. m (n f)          repeat(2): x three x = end   (repeat a block)
+#   POW m n = n m                  repeat(3): x double x = end, double = W
+#
+# The honest limit: a Church numeral takes f as an argument. In Maned f is
+# FIXED in the code and n must be a literal known at compile time, so each
+# numeral is its own flow - a macro, not a value. There is no PRED and no
+# numeral computed at run time. In exchange, everything always terminates.
+#
+# RUN:  maned-run 06_numerals.mnd
+#       maned-run 06_numerals.mnd --in x=10      (same numerals, another x)
+# ============================================================================
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+
+in::x = 0;
+in::u = 1;
+
+# The f for counting: "plus one". Doing it n times from 0 gives the integer n.
+calc::lambda_flow plus_one(x) {
+    x 1 add y =
+} return y;
+
+# The f for powers: the warbler applied to addition (x + x).
+calc::lambda_flow double(x) {
+    x dup add y =
+} return y;
+
+calc::lambda_flow one(x) {
+    repeat(1):
+      x plus_one x =
+    end
+} return x;
+
+calc::lambda_flow two(x) {
+    repeat(2):
+      x plus_one x =
+    end
+} return x;
+
+calc::lambda_flow three(x) {
+    repeat(3):
+      x plus_one x =
+    end
+} return x;
+
+# MUL TWO THREE = TWO (THREE f): repeat twice the block "f, three times"
+calc::lambda_flow two_times_three(x) {
+    repeat(2):
+      x three x =
+    end
+} return x;
+
+# POW TWO THREE = THREE TWO: double, three times -> 2^3
+calc::lambda_flow two_to_the_three(u) {
+    repeat(3):
+      u double u =
+    end
+} return u;
+
+# The same THREE written as bounded recursion: @unroll(3) is the numeral 3.
+@unroll(3)
+calc::lambda_flow count(x) {
+    x plus_one y =
+    y count out =
+} return out;
+
+calc::lambda_flow numerals(x, u) {
+    x zero =                                  # ZERO f x = x
+    x one n1 =
+    x two n2 =
+    x three n3 =
+    x three plus_one succ_three =             # SUCC 3 = 4
+    x three two three_plus_two =              # ADD 3 2 = 5
+    x two_times_three two_x_three =           # MUL 2 3 = 6
+    u two_to_the_three power =                # POW 2 3 = 8
+    x count unroll_3 =                        # @unroll(3) = 3
+} return zero, n1, n2, n3, succ_three, three_plus_two, two_x_three,
+         power, unroll_3;
+
+# Laws that hold for ANY x (run with --in x=10 to see).
+calc::lambda_flow laws(x, u) {
+    x three plus_one x 4 add == law_succ =
+    x three two x two three == law_add_commutes =
+    x two_times_three x three three == law_mul_is_composition =
+    x count x three == law_unroll_is_numeral =
+    u two_to_the_three u 8 mul == law_pow =
+} return law_succ, law_add_commutes, law_mul_is_composition,
+         law_unroll_is_numeral, law_pow;

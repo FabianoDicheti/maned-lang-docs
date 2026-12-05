@@ -1,0 +1,3 @@
+flow 'fatorial' outputs:
+fat : scalar = 5040
+resto : scalar = 0

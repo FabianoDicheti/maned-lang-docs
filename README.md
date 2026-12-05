@@ -33,6 +33,7 @@ your own Maned project there are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md)
 | `tutorials/PCA-tutorial/` | The complete project of the [PCA explorer tutorial](https://maned-lang.com/tutorial-pca.html): the features and PCA programs, the page, the example images and the numpy check |
 | `tutorials/community/` | Projects contributed by the community, one folder each. **Open to pull requests** |
 | `tutorials/pca-agent-tutorial/` | How to use the PCA setup agent (`tutorials/pca-setup-agent`) and what it is for, in English (`en/`) and Brazilian Portuguese (`pt-BR/`) |
+| `tutorials/logica-do-calculo-lambda-combinadores/` | How to mock a mockingbird using Maned: Smullyan's combinator birds as postfix stack shapes, the mockingbird Maned refuses, and `@unroll(n)` as recursion with fuel, in English (`en/`) and Brazilian Portuguese (`pt-br/`) |
 | `.github/workflows/pages.yml` | Builds and deploys on every push to `main` |
 | `.github/workflows/community-guard.yml` | Fails any pull request that changes files outside `tutorials/community/` |
 

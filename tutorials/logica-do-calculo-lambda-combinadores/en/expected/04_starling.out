@@ -1,0 +1,11 @@
+flow 'starling_at_work' outputs:
+z : [2x2] = [-89, 19, 23, -37]
+starling_z : [2x2] = [-89, 38, 46, -37]
+skk_is_identity : [2x2] = [-89, 19, 23, -37]
+flow 'laws' outputs:
+law_k : [2x2] = [1, 1, 1, 1]
+law_ki : [2x2] = [1, 1, 1, 1]
+law_w : [2x2] = [1, 1, 1, 1]
+law_c : [2x2] = [1, 1, 1, 1]
+law_s : [2x2] = [1, 1, 1, 1]
+law_skk : [2x2] = [1, 1, 1, 1]

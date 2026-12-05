@@ -1,0 +1,15 @@
+flow 'guia' outputs:
+p : [2x1] = [5, 1]
+flow 'fatorial' outputs:
+fat : scalar = 720
+resto : scalar = 0
+flow 'fatorial_direto' outputs:
+fat : scalar = 720
+flow 'fibonacci' outputs:
+fib : scalar = 6765
+prox : scalar = 10946
+resto : scalar = 0
+flow 'sem_combustivel' outputs:
+resto : scalar = 3
+acumulador : scalar = 120
+direto : scalar = 360

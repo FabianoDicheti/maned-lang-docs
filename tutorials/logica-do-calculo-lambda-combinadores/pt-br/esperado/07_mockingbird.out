@@ -1,0 +1,10 @@
+# 1. o mockingbird
+M(I) is I                                    -> True
+M(M)                                         -> RecursionError (nunca termina)
+# 2. o sage bird, com a avaliacao estrita do Python
+Y(fat_passo)(5)                              -> RecursionError (nunca termina)
+Z(fat_passo)(5)                              -> 120
+[Z(fat_passo)(n) for n in range(7)]          -> [1, 1, 2, 6, 24, 120, 720]
+# 3. o Z de novo, mas o IF tambem e uma funcao
+para_int(Z(fat_passo_estrito)(church(5)))    -> RecursionError (nunca termina)
+para_int(Z(fat_passo_preguicoso)(church(5))) -> 120

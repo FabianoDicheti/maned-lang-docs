@@ -1,0 +1,4 @@
+flow 'fibonacci' outputs:
+fib : scalar = 832040
+next : scalar = 1346269
+left : scalar = 1

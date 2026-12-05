@@ -1,0 +1,119 @@
+# ============================================================================
+# 08_combustivel.mnd - Recursao sem Y: @unroll(n) como ponto fixo com combustivel
+# ----------------------------------------------------------------------------
+# Com avaliacao estrita, Y f = f (Y f) nunca para, e o Maned nao tem como adiar
+# um calculo (07_mockingbird.py). Entao o Maned nao oferece um ponto fixo sem
+# limite. Ele oferece @unroll(n): na compilacao, o corpo e expandido em
+# exatamente n copias, e a auto-chamada mais interna devolve os proprios
+# argumentos (returns[i] = args[i]).
+#
+# Nao ha desvio durante a execucao, entao o caso base tem que ser ARITMETICO:
+# a mascara de Church de 05_booleanos.mnd. @unroll(n) + mascara = um ponto
+# fixo com combustivel n. Se o combustivel acaba, a resposta sai errada EM
+# SILENCIO - a nao ser que o programa carregue uma testemunha do que faltou.
+#
+# RODAR:  maned-run 08_combustivel.mnd
+#         maned-run 08_combustivel.mnd --flow fatorial --in n=7
+# ============================================================================
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+
+in::W = [[1,1],[0,1]];
+in::h = [[0],[1]];
+in::n = 6;
+in::k = 20;
+
+# O IF de 05_booleanos.mnd (cada arquivo e independente)
+calc::lambda_flow escolhe(c, a, b) {
+    c a elemwise_mul ramo_k =
+    1 c sub b elemwise_mul ramo_ki =
+    ramo_k ramo_ki elemwise_add r =
+} return r;
+
+# --- 1. O exemplo da documentacao: o n do unroll aparece na resposta -------
+@unroll(5)
+calc::lambda_flow potencia(h, W) {
+    W h matmul h2 =
+    h2 W potencia saida =
+} return saida;
+
+calc::lambda_flow guia(h, W) {
+    h W potencia p =                     # W^5 . h = [5, 1]
+} return p;
+
+# --- 2. Fatorial com acumulador: o estado e (n, acc) ------------------------
+# passo: se n > 0 entao (n-1, acc*n) senao (n, acc)    <- caso base por mascara
+@unroll(12)
+calc::lambda_flow fat_passo(n, acc) {
+    n 0 > c =
+    c n 1 escolhe fator =                # fator = n se c, senao 1 (acc congela)
+    acc fator mul acc2 =
+    n c sub n2 =                         # n so desce enquanto c = 1
+    n2 acc2 fat_passo n3, acc3 =
+} return n3, acc3;
+
+# Combustivel 12: exato para n <= 12. `resto` e o n que nao foi consumido: se
+# for > 0, o combustivel acabou e `fat` esta errado. O acumulador deixa o erro
+# DETECTAVEL; o estilo direto, abaixo, nao.
+calc::lambda_flow fatorial(n) {
+    n 1 fat_passo resto, fat =
+} return fat, resto;
+
+# --- 3. Fatorial "direto", n * fat(n-1), o estilo dos livros ---------------
+# Precisa de n+1 copias, nao n: o caso base (n = 0 -> 1) ocupa uma copia. Com
+# n = 12 e @unroll(12) a copia mais interna devolve o argumento 0 no lugar de
+# 0! = 1, e o produto inteiro vira 0. Exato para n <= 11.
+@unroll(12)
+calc::lambda_flow fat_direto_passo(n) {
+    n 0 > c =
+    n c sub fat_direto_passo r0 =
+    c n r0 mul 1 escolhe r =             # IF (n>0) (n * fat(n-1)) 1
+} return r;
+
+calc::lambda_flow fatorial_direto(n) {
+    n fat_direto_passo fat =
+} return fat;
+
+# --- 4. Fibonacci: estado (a, b, k) -> (b, a+b, k-1) enquanto k > 0 --------
+@unroll(30)
+calc::lambda_flow fib_passo(a, b, k) {
+    k 0 > c =
+    c b a escolhe a2 =
+    c a b add b escolhe b2 =
+    k c sub k2 =
+    a2 b2 k2 fib_passo a3, b3, k3 =
+} return a3, b3, k3;
+
+# Combustivel 30: exato para k <= 30 (k = 31 devolve fib(30) sem aviso;
+# `resto` > 0 denuncia).
+calc::lambda_flow fibonacci(k) {
+    0 1 k fib_passo fib, prox, resto =
+} return fib, prox, resto;
+
+# --- 5. Combustivel insuficiente: errado, em silencio -----------------------
+# Os mesmos passos com @unroll(3). Para n = 6 faltam tres copias.
+@unroll(3)
+calc::lambda_flow fat_passo_curto(n, acc) {
+    n 0 > c =
+    c n 1 escolhe fator =
+    acc fator mul acc2 =
+    n c sub n2 =
+    n2 acc2 fat_passo_curto n3, acc3 =
+} return n3, acc3;
+
+@unroll(3)
+calc::lambda_flow fat_direto_curto(n) {
+    n 0 > c =
+    n c sub fat_direto_curto r0 =
+    c n r0 mul 1 escolhe r =
+} return r;
+
+# Os dois estilos erram, e erram DIFERENTE, porque a copia mais interna
+# devolve os argumentos:
+#   acumulador: devolve (n=3, acc=6*5*4)              -> 120, e resto = 3 avisa
+#   direto:     devolve o argumento n=3 no lugar de fat(3) -> 6*5*4*3 = 360
+calc::lambda_flow sem_combustivel(n) {
+    n 1 fat_passo_curto resto, acumulador =
+    n fat_direto_curto direto =
+} return resto, acumulador, direto;
