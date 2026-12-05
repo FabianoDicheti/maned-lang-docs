@@ -1,0 +1,6 @@
+# Copied to .github/CODEOWNERS by tools/sync_docs.sh. Edit it in the workspace.
+#
+# Every pull request asks the maintainer for a review. Community contributors
+# only ever touch tutorials/community/ (the community-guard check enforces it),
+# so this one line covers both the mirror and the community folder.
+*  @FabianoDicheti

@@ -1,0 +1,48 @@
+# ============================================================================
+# community-guard: a pull request may change files under tutorials/community/
+# only.
+# ----------------------------------------------------------------------------
+# This file lives in the workspace at docs/site/community_guard.yml and is
+# copied to .github/workflows/community-guard.yml by tools/sync_docs.sh. Edit
+# it HERE. The copy in the mirror is overwritten on every sync.
+#
+# Every other path in the mirror is copied from the workspace, so a merged
+# edit to it would be silently erased by the next sync. Failing the PR says
+# that up front instead.
+#
+# `pull_request`, NOT `pull_request_target`: the job runs with a read-only
+# token in the fork's context and never executes contributed code. It only
+# lists file names.
+# ============================================================================
+name: community-guard
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  paths:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Only tutorials/community/ may change
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          outside=$(git diff --name-only "$BASE...$HEAD" | grep -v '^tutorials/community/' || true)
+          if [ -n "$outside" ]; then
+            echo "::error::This pull request changes files outside tutorials/community/:"
+            echo "$outside" | sed 's/^/  /'
+            echo
+            echo "Those files are mirrored from a private workspace and would be"
+            echo "overwritten by the next sync. Open an issue instead; see CONTRIBUTING.md."
+            exit 1
+          fi
+          echo "OK: every change is under tutorials/community/"
