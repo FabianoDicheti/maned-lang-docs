@@ -858,5 +858,3 @@ into a worker instead of `host = "local"`.
 `quantres = 2`) or `xgboost` (binary, Tier A, can be routed like the logistic
 regression).
 
-
-
