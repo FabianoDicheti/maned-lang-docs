@@ -1,0 +1,60 @@
+# ============================================================================
+# export_examples.mnd -- the tutorial's 11 example images, as PNG files
+# ----------------------------------------------------------------------------
+# check/expected.dqt holds the gray pixels of the 11 images the tutorial page was
+# made from (img0..img10, [128,128], values 0..255): the same pixels check.sh
+# uses. This writes them to web/examples/img0.png .. img10.png, so the page's
+# "Load Example Images" button has something to load once EXAMPLES lists them.
+#
+# Each out:: names its in:: directly: writing an input back out is the language's
+# format-conversion idiom, so no pixel goes through an op and the PNGs read back
+# identical to the stored tensors. A script needs one flow; this one only checks
+# that the whole batch is valid 8-bit data, and prints 2 numbers, not 180 224.
+#
+# RUN: from a copy of PCA-tutorial (the paths are relative to it):
+#   mkdir -p web/examples && maned-run export_examples.mnd
+# ============================================================================
+mnd::quantmax=255;
+mnd::quantmin=0;
+mnd::quantres=0;
+
+in::img0 = dqt("check/expected.dqt", "img0");
+in::img1 = dqt("check/expected.dqt", "img1");
+in::img2 = dqt("check/expected.dqt", "img2");
+in::img3 = dqt("check/expected.dqt", "img3");
+in::img4 = dqt("check/expected.dqt", "img4");
+in::img5 = dqt("check/expected.dqt", "img5");
+in::img6 = dqt("check/expected.dqt", "img6");
+in::img7 = dqt("check/expected.dqt", "img7");
+in::img8 = dqt("check/expected.dqt", "img8");
+in::img9 = dqt("check/expected.dqt", "img9");
+in::img10 = dqt("check/expected.dqt", "img10");
+
+# The pixel range of all 11 images, [2] = [min, max]: within 0..255 for valid 8-bit images.
+calc::lambda_flow pixel_range(img0, img1, img2, img3, img4, img5, img6, img7, img8, img9, img10) {
+    img0 img1 {axis: 0} concat s1 =
+    s1 img2 {axis: 0} concat s2 =
+    s2 img3 {axis: 0} concat s3 =
+    s3 img4 {axis: 0} concat s4 =
+    s4 img5 {axis: 0} concat s5 =
+    s5 img6 {axis: 0} concat s6 =
+    s6 img7 {axis: 0} concat s7 =
+    s7 img8 {axis: 0} concat s8 =
+    s8 img9 {axis: 0} concat s9 =
+    s9 img10 {axis: 0} concat s10 =
+    s10 tensor_min lo =
+    s10 tensor_max hi =
+    lo hi {axis: 0} concat minmax =
+} return minmax;
+
+out::img0 = image("web/examples/img0.png");
+out::img1 = image("web/examples/img1.png");
+out::img2 = image("web/examples/img2.png");
+out::img3 = image("web/examples/img3.png");
+out::img4 = image("web/examples/img4.png");
+out::img5 = image("web/examples/img5.png");
+out::img6 = image("web/examples/img6.png");
+out::img7 = image("web/examples/img7.png");
+out::img8 = image("web/examples/img8.png");
+out::img9 = image("web/examples/img9.png");
+out::img10 = image("web/examples/img10.png");
