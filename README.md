@@ -27,6 +27,7 @@ source.
 | `tutorials/system-one-tutorial/` | The complete project of the [System One tutorial](https://maned-lang.com/tutorial.html), speed-first edition: programs, policy, corpus, the shell runbook and the Python, Kotlin and Rust apps, deployable from zero |
 | `tutorials/system-one-accurate/` | The [accuracy-first edition](https://maned-lang.com/tutorial-accurate.html) of the same project: two teachers (XLM-R and an entailment model), a prototype judge, the agreement learning rule, the Python app |
 | `tutorials/PCA-tutorial/` | The complete project of the [PCA explorer tutorial](https://maned-lang.com/tutorial-pca.html): the features and PCA programs, the page, the example images and the numpy check |
+| `tutorials/pca-agent-tutorial/` | How to use the PCA setup agent (`tutorials/pca-setup-agent`) and what it is for, in English (`en/`) and Brazilian Portuguese (`pt-BR/`) |
 | `.github/workflows/pages.yml` | Builds and deploys on every push to `main` |
 
 ## Building locally
