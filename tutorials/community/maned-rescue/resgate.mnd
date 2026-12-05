@@ -1,0 +1,720 @@
+# resgate.mnd — onde procurar uma pessoa perdida nos dias 1..7
+#
+# Grade 21x21 (441 células). O lado da célula vem de dados/celula.csv
+# (100 m no sintético, ~1 km no relevo real). O relevo vem numa grade 3x mais
+# fina (63x63) para enxergar paredões menores que a célula.
+#
+# Cadeia de Markov: a cada passo a pessoa fica parada ou vai para uma das
+# 4 vizinhas. A chance de se mover vem da mobilidade (km²/dia); a direção vem
+# do terreno (rio e trilha atraem, descida atrai, paredão dificulta).
+# Escala: quantres=4, então o inteiro 10000 vale 1.0. Exceção: a chance da
+# propagação (p0, d1..d7, mapas) tem 8 casas, 1.0 = 10^8 (ver flow passo);
+# nos csv de mapa ela aparece multiplicada por 10^4 (123.4567 = 1,234567%).
+#
+# Rodar (dentro da pasta que tem dados/ e saida/):
+#   maned-run resgate.mnd --verify                       (relevo real)
+#   maned-run resgate.mnd --verify --in mobilidade=500   (sintético, 100 m)
+
+mnd::quantmax=30000;     # cabe em i16: exigido para ir ao Bark (MNPK)
+mnd::quantmin=-30000;
+mnd::quantres=4;
+
+device::vm1 { host = "local"; }   # Bark VM local: recebe a propagação
+
+# ---------------------------------------------------------------- entradas
+in::alt_f  = csv("dados/altitude_fina.csv"); # metros        [63x63] escala q
+in::rio    = csv("dados/rio.csv");           # 0/1           [21x21] escala q
+in::trilha = csv("dados/trilha.csv");
+in::estrada = csv("dados/estrada.csv");      # 0/1 estradas de carro (OSM) [21x21] escala q
+in::agua   = csv("dados/agua.csv");         # fração da célula com rio ou córrego com nome [21x21]        # 0/1           [21x21] escala q
+in::lkp    = csv("dados/lkp.csv");           # 1 no LKP      [21x21] escala q
+in::celula = csv("dados/celula.csv");        # lado (metros) [1x1]   escala q
+# 0..20 e 0..62 crus, escritos por extenso: o maned-serve (interface/) só
+# aceita valor literal ou arquivo, não "21 range"
+in::idx    = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]];
+in::idxf   = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62]];
+in::declive_max   = 10000;    # 1.0 = 45°: ponto fino mais inclinado que isso é paredão
+in::declive_ponto = 2000;     # 0.2 = 20%: cada 20% de descida vale +1.0 de atração
+in::mobilidade    = 70000;    # 7.0 km²/dia (calibrado com Koester; ver README)
+in::area_canal    = 100000;   # 10 km²: área de drenagem mínima para ser canal
+in::peso_canal    = 30000;    # atração do canal: 3.0, igual ao rio (0 = desligado: --in peso_canal=0)
+in::usa_agua      = 0;        # 0 = camada rio (0/1, só rios); 10000 = camada agua (fração, rios + córregos)
+in::peso_trilha   = 20000;    # atração da trilha: 2.0
+in::peso_estrada  = 0;        # atração da estrada (0 = desligada)
+in::jusante       = 0;        # seguir a água: direção para onde a água corre vale (1 + jusante)x (cru)
+in::terreno       = 10000;    # 1.0 = usa o terreno; 0 = modelo base, só distância (--in terreno=0)
+in::koester_km = [[11000, 31000, 58000, 113000]];  # raios 1.1 / 3.1 / 5.8 / 11.3 km
+in::koester_p  = [[2500, 5000, 7500, 9500]];       # 25% / 50% / 75% / 95%
+
+# ---------------------------------------------------------------- helpers
+# |d| sem abs: relu(d) + relu(-d)
+calc::lambda_flow modulo(d) {
+    d relu pos =
+    d -1 scalar_mul relu neg =
+    pos neg add m =
+} return m;
+
+# desnível até o vizinho, zerado onde o vizinho não existe (borda)
+calc::lambda_flow desnivel(vizinho, eu, existe) {
+    vizinho eu sub d =
+    d modulo m =
+    m existe elemwise_mul out =
+} return out;
+
+# Atração de UMA direção: o quanto a vizinha puxa a pessoa.
+#   (peso da vizinha + bônus de descida) x fração atravessável da fronteira
+# Tudo já "visto da célula de origem" (a vizinha foi trazida por deslocamento).
+# Com terreno = T (0..1.0): A = T·A_terreno + (1 - T)·1.0. T = 0 é o modelo base
+# (todas as vizinhas iguais, sem rio, trilha, descida nem paredão).
+calc::lambda_flow atracao(alt, alt_v, peso_v, pas_v, existe, metros_ponto, dez_mil, T) {
+    alt alt_v sub queda =               # > 0 se a vizinha é mais baixa
+    queda relu desce =                  # só descida conta (m, escala q)
+    desce metros_ponto elemwise_div bonus =       # escala q
+    peso_v bonus add a1 =
+    a1 pas_v elemwise_mul a2 =                    # escala 2q
+    a2 dez_mil elemwise_div a3 =                  # escala q
+    a3 T elemwise_mul a4 =                        # escala 2q
+    a4 dez_mil elemwise_div a5 =                  # escala q
+    dez_mil T sub sem_terreno =                   # 1.0 - T
+    a5 sem_terreno add a6 =
+    a6 existe elemwise_mul A =                    # 0 fora da grade
+} return A;
+
+# Fatia da chance de mover que vai para uma direção: m x A / soma dos A.
+# A e soma_A são divididos por 10 antes: com jusante, A passa de 10.0 e
+# A x m (escala 2q) estouraria o int32. A razão não muda.
+calc::lambda_flow fatia(A, m, soma_A, dez) {
+    A dez elemwise_div a =              # escala q/10
+    a m elemwise_mul x =                # escala 2q/10
+    soma_A dez elemwise_div s =         # escala q/10
+    x s elemwise_div W =                # escala q (s = 0 -> 0)
+} return W;
+
+# Matriz de deslocamento S [21x21]: S[i][j] = 1 se j = i + 1.
+# X·S traz a vizinha da esquerda; S·X a de baixo (ver espalha).
+calc::lambda_flow desloca(idx) {
+    idx {rows: 21, cols: 1} reshape col =
+    idx {rows: 1, cols: 21} reshape lin =
+    col col == um_c =
+    lin lin == um_l =
+    col um_c add col1 =
+    col1 um_l matmul U =
+    um_c lin matmul V =
+    U V == S =
+} return S;
+
+# Espalha um valor [1x1] numa grade [21x21] (produto com colunas de uns).
+calc::lambda_flow preenche(c, idx) {
+    idx {rows: 21, cols: 1} reshape col =
+    idx {rows: 1, cols: 21} reshape lin =
+    col col == um_c =
+    lin lin == um_l =
+    um_c c matmul c_c =
+    c_c um_l matmul g =
+} return g;
+
+# Um passo de espalhamento, sem renormalizar. Cada direção é um produto pela
+# matriz de deslocamento S: quem foi para leste aparece uma coluna à direita.
+calc::lambda_flow espalha(p, W0, We, Ww, Ws, Wn, S, St) {
+    p W0 elemwise_mul fica =
+    p We elemwise_mul Me =
+    p Ww elemwise_mul Mw =
+    p Ws elemwise_mul Ms =
+    p Wn elemwise_mul Mn =
+    Me S matmul vem_oeste =             # chega quem estava à esquerda
+    Mw St matmul vem_leste =            # chega quem estava à direita
+    St Ms matmul vem_norte =            # chega quem estava em cima
+    S Mn matmul vem_sul =               # chega quem estava embaixo
+    fica vem_oeste add t1 =
+    t1 vem_leste add t2 =
+    t2 vem_norte add t3 =
+    t3 vem_sul add soma =
+} return soma;
+
+# Passo completo. A chance p tem 8 casas (1.0 = 10^8); os pesos W têm 4.
+# p·W direto chegaria a 10^12 e estoura o int32 (2,1·10^9). Então p é
+# partido em duas partes de 4 casas, como reais e centavos:
+#   p = alto·10^4 + baixo
+# espalha é linear: espalha(p) = espalha(alto)·10^4 + espalha(baixo).
+#   espalha(alto):  4 + 4 = 8 casas, exato, já na escala de p
+#   espalha(baixo): 8 + 4 = 12 casas, divide por 10^4 (trunca na 8ª casa)
+# Maior valor: uma célula recebe no máximo 1.0 x 1.0 = 10^8, cabe no int32.
+# Sem renormalizar: o truncamento perde menos de 10^-8 por célula por passo.
+# (Antes, com 4 casas, toda chance < 0,0001 virava 0 e a cauda sumia.)
+calc::lambda_flow passo(p, W0, We, Ww, Ws, Wn, S, St, unidade) {
+    p unidade elemwise_div alto =              # 4 primeiras casas
+    alto unidade elemwise_mul alto8 =
+    p alto8 sub baixo =                        # 4 casas seguintes
+    alto W0 We Ww Ws Wn S St espalha e_alto =  # 8 casas, exato
+    baixo W0 We Ww Ws Wn S St espalha e_b12 =  # 12 casas
+    e_b12 unidade elemwise_div e_baixo =       # volta para 8 casas
+    e_alto e_baixo add novo =
+} return novo;
+
+# Drenagem: um passo de escoamento. Cada célula recebe o acumulado das
+# vizinhas que apontam para ela (mesmos deslocamentos do espalha) e soma 1.
+calc::lambda_flow escoa(acc, De, Dw, Ds, Dn, S, St, um) {
+    acc De elemwise_mul Me =
+    Me S matmul de_oeste =              # quem aponta para leste chega aqui
+    acc Dw elemwise_mul Mw =
+    Mw St matmul de_leste =
+    acc Ds elemwise_mul Ms =
+    St Ms matmul de_norte =
+    acc Dn elemwise_mul Mn =
+    S Mn matmul de_sul =
+    um de_oeste add t1 =
+    t1 de_leste add t2 =
+    t2 de_norte add t3 =
+    t3 de_sul add novo =
+} return novo;
+
+# Área de drenagem (em células): repete o escoamento até estabilizar.
+# 80 passos > maior caminho de descida na grade (o pesos confere que mais
+# um passo não muda nada: drenagem_ok).
+calc::lambda_flow drenagem(De, Dw, Ds, Dn, S, St) {
+    De De == um =                       # [21x21] uns
+    um 1 scalar_mul acc =
+    repeat(80):
+      acc De Dw Ds Dn S St um escoa acc =
+    end
+} return acc;
+
+# ---------------------------------------------------------------- flow 1
+# Relevo fino [63x63] -> por célula [21x21]: altitude média e quanto de cada
+# fronteira (leste e sul) dá para atravessar. Cada fronteira entre duas
+# células é cruzada por 3 degraus finos; degrau íngreme = paredão.
+calc::lambda_flow relevo(alt_f, celula, idx, idxf, declive_max) {
+    # matriz de deslocamento 63x63: S[i][j] = 1 se j == i+1 (truque da igualdade)
+    idxf {rows: 63, cols: 1} reshape colf =
+    idxf {rows: 1, cols: 63} reshape linf =
+    colf colf == umf_c =
+    linf linf == umf_l =
+    colf umf_c add col1 =
+    col1 umf_l matmul U =
+    umf_c linf matmul V =
+    U V == S =
+    S transpose St =
+
+    # degrau até o vizinho da direita e o de baixo (cada degrau contado uma vez)
+    alt_f St matmul dir =
+    S alt_f matmul baixo =
+    alt_f alt_f == O =                 # uns crus
+    O St matmul tem_dir =              # 0 na última coluna
+    S O matmul tem_baixo =             # 0 na última linha
+    dir alt_f tem_dir desnivel d_dir =
+    baixo alt_f tem_baixo desnivel d_baixo =
+
+    # íngreme se desnível / (lado/3) > declive_max  <=>  3·desnível > lado·declive_max
+    umf_c celula matmul cel_c =
+    cel_c umf_l matmul cel_q =         # lado da célula grossa, escala q
+    O 10000 scalar_mul dez_mil =       # TENSOR 10^q
+    cel_q dez_mil elemwise_div cel_m = # metros, cru
+    cel_m declive_max mul limite =     # escala q
+    d_dir 3 scalar_mul h3 =
+    h3 limite > ingr_h =               # 0/1: degrau para a direita é paredão
+    d_baixo 3 scalar_mul v3 =
+    v3 limite > ingr_v =               # 0/1: degrau para baixo é paredão
+
+    # mapa: fração dos 9 pontos finos com degrau íngreme (média 3x3 = avgpool2d)
+    ingr_h ingr_v or ingr =
+    ingr 10000 scalar_mul ingr_q =
+    ingr_q {kernel_size: 3, stride: 3} avgpool2d penhasco =
+    alt_f {kernel_size: 3, stride: 3} avgpool2d alt =        # altitude média
+
+    # seletores (truque da igualdade):
+    #   G [21x63]  G[i][k] = 1 se k/3 == i      soma os 3 pontos finos da célula i
+    #   C [63x21]  C[k][j] = 1 se k == 3j+2     pega o último ponto fino da célula j
+    idx {rows: 21, cols: 1} reshape col =
+    idx {rows: 1, cols: 21} reshape lin =
+    col col == um_c =
+    lin lin == um_l =
+    umf_l 3 scalar_mul tres_l =
+    linf tres_l elemwise_div k3 =      # [1x63] k/3 (divisão inteira)
+    col umf_l matmul Gi =
+    um_c k3 matmul Gk =
+    Gi Gk == G =
+    lin 3 scalar_mul j3 =
+    j3 2 add j32 =
+    umf_c j32 matmul Cj =
+    colf um_l matmul Ck =
+    Ck Cj == C =
+    G transpose Gt =
+    C transpose Ct =
+
+    # degraus íngremes em cada fronteira (0 a 3)
+    G ingr_h matmul g1 =
+    g1 C matmul n_leste =              # fronteira entre a célula e a da direita
+    Ct ingr_v matmul g2 =
+    g2 Gt matmul n_sul =               # fronteira entre a célula e a de baixo
+
+    # fração atravessável = (3 - n) / 3, escala q
+    penhasco penhasco == O21 =
+    O21 3 scalar_mul tres =
+    tres n_leste sub livres_e =
+    livres_e 10000 scalar_mul le =
+    le tres elemwise_div pas_leste =
+    tres n_sul sub livres_s =
+    livres_s 10000 scalar_mul ls =
+    ls tres elemwise_div pas_sul =
+} return alt, pas_leste, pas_sul, penhasco;
+
+# ---------------------------------------------------------------- flow 2
+# O que atrai a pessoa em cada célula (peso como destino: rio, trilha, canal)
+# e para onde a água corre (De, Dw, Ds, Dn: 0/1, uma direção por célula).
+calc::lambda_flow atrativos(alt, rio, agua, trilha, estrada, celula, idx, area_canal, peso_canal, usa_agua, peso_trilha,
+                            peso_estrada) {
+    idx desloca S =
+    S transpose St =
+    alt alt == O =
+    O S matmul tem_esq =
+    O St matmul tem_dir =
+    S O matmul tem_baixo =
+    St O matmul tem_cima =
+    O 10000 scalar_mul dez_mil =
+    celula idx preenche cel_q =
+    cel_q dez_mil elemwise_div cel_m =            # lado em metros, cru
+
+    # peso de cada célula como destino: 1.0 + rio 3.0 + trilha 2.0 + canal 3.0 + estrada
+    O 10000 scalar_mul base =
+    # água: rio 0/1 ou fração graduada, conforme usa_agua (U): rio·(1-U) + agua·U
+    O usa_agua mul U =
+    dez_mil U sub nao_U =
+    rio nao_U elemwise_mul r1 =
+    agua U elemwise_mul r2 =
+    r1 r2 add r12 =
+    r12 dez_mil elemwise_div agua_ef =            # escala q
+    agua_ef 3 scalar_mul atr_rio =
+    trilha peso_trilha mul t2 =                   # escala 2q
+    t2 dez_mil elemwise_div atr_trilha =          # escala q
+    estrada peso_estrada mul e2 =                 # escala 2q
+    e2 dez_mil elemwise_div atr_estrada =         # escala q
+    base atr_rio add b0 =
+    b0 atr_estrada add b1 =
+    b1 atr_trilha add b2 =
+
+    # canais de drenagem, tirados do próprio relevo (sem OpenStreetMap):
+    # cada célula manda a água para a vizinha de MAIOR queda; somando, a
+    # "área de drenagem" de uma célula é quanto terreno escoa por ela.
+    # Canal = área de drenagem >= area_canal (km²). A rede é contínua por
+    # construção: sempre desce até um vale principal.
+    alt St matmul a_e =
+    alt S matmul a_w =
+    S alt matmul a_s =
+    St alt matmul a_n =
+    alt a_e sub q_e0 =
+    q_e0 relu q_e1 =
+    q_e1 tem_dir elemwise_mul q_e =               # queda para leste (0 na borda)
+    alt a_w sub q_w0 =
+    q_w0 relu q_w1 =
+    q_w1 tem_esq elemwise_mul q_w =
+    alt a_s sub q_s0 =
+    q_s0 relu q_s1 =
+    q_s1 tem_baixo elemwise_mul q_s =
+    alt a_n sub q_n0 =
+    q_n0 relu q_n1 =
+    q_n1 tem_cima elemwise_mul q_n =
+    q_w q_e sub x1 =
+    x1 relu y1 =
+    q_e y1 add m1 =                               # max(leste, oeste)
+    q_n q_s sub x2 =
+    x2 relu y2 =
+    q_s y2 add m2 =                               # max(sul, norte)
+    m2 m1 sub x3 =
+    x3 relu y3 =
+    m1 y3 add maxq =                              # maior queda
+    maxq 0 > desce_algum =                        # 0 em fundo de bacia (não escoa)
+    # direção única; empate fica com a primeira na ordem leste, oeste, sul, norte
+    q_e maxq == e0 =
+    e0 desce_algum and De =
+    De not nDe =
+    q_w maxq == w0 =
+    w0 desce_algum and w1 =
+    w1 nDe and Dw =
+    De Dw or ja2 =
+    ja2 not nja2 =
+    q_s maxq == s0 =
+    s0 desce_algum and s1 =
+    s1 nja2 and Ds =
+    ja2 Ds or ja3 =
+    ja3 not nja3 =
+    q_n maxq == n0 =
+    n0 desce_algum and n1 =
+    n1 nja3 and Dn =
+    De Dw Ds Dn S St drenagem acc =              # células que escoam por aqui (cru)
+    acc De Dw Ds Dn S St O escoa mais_um =
+    mais_um acc == igual_d =
+    igual_d tensor_sum n_igual_d =
+    n_igual_d 441 == drenagem_ok =               # 1 se já estabilizou
+    cel_m 10 scalar_mul lk =                      # lado em km, escala q
+    lk lk elemwise_mul lk2 =
+    lk2 dez_mil elemwise_div lado_q2 =            # km², escala q
+    acc lado_q2 elemwise_mul area_dren =          # km², escala q
+    area_dren area_canal >= canal0 =              # 0/1 cru
+    canal0 10000 scalar_mul canal =               # 0.0/1.0 (mapa de saída)
+    canal0 peso_canal mul atr_canal =             # escala q
+    b2 atr_canal add peso =
+    canal0 tensor_sum n_canal =                   # quantas células são canal
+
+} return peso, canal, n_canal, drenagem_ok, De, Dw, Ds, Dn;
+
+# ---------------------------------------------------------------- flow 3
+# Terreno -> 5 grades de pesos W [21x21]: ficar, leste, oeste, sul, norte.
+# Em cada célula as 5 somam exatamente 1.0 (é uma linha da matriz P).
+calc::lambda_flow pesos(alt, pas_leste, pas_sul, peso, De, Dw, Ds, Dn, lkp, celula, idx, declive_ponto, mobilidade,
+                        terreno, jusante) {
+    idx desloca S =
+    S transpose St =
+    alt alt == O =
+    O S matmul tem_esq =
+    O St matmul tem_dir =
+    S O matmul tem_baixo =
+    St O matmul tem_cima =
+
+    # lado da célula e metros de descida que valem +1.0 (lado x declive_ponto)
+    O 10000 scalar_mul dez_mil =
+    celula idx preenche cel_q =
+    cel_q dez_mil elemwise_div cel_m =            # metros, cru
+    cel_m declive_ponto mul mp =
+    mp dez_mil elemwise_div metros_ponto =        # cru (20 para 100 m)
+    O terreno mul T =                             # interruptor do terreno, escala q
+
+    # fronteiras: ir a oeste cruza a fronteira leste da vizinha da esquerda;
+    # ir ao norte cruza a fronteira sul da vizinha de cima
+    pas_leste S matmul pas_oeste =
+    St pas_sul matmul pas_norte =
+
+    # atração por direção: traz a vizinha para a célula de origem (deslocamento)
+    alt St matmul alt_e =
+    peso St matmul peso_e =
+    alt alt_e peso_e pas_leste tem_dir metros_ponto dez_mil T atracao A_e0 =
+    alt S matmul alt_w =
+    peso S matmul peso_w =
+    alt alt_w peso_w pas_oeste tem_esq metros_ponto dez_mil T atracao A_w0 =
+    S alt matmul alt_s =
+    S peso matmul peso_s =
+    alt alt_s peso_s pas_sul tem_baixo metros_ponto dez_mil T atracao A_s0 =
+    St alt matmul alt_n =
+    St peso matmul peso_n =
+    alt alt_n peso_n pas_norte tem_cima metros_ponto dez_mil T atracao A_n0 =
+
+    # seguir a água: a direção para onde a água corre (De..Dn) vale
+    # (1 + jusante) vezes mais. jusante = 0 desliga. É a "memória de direção"
+    # que o relevo dá: quem desce um vale continua descendo o mesmo vale.
+    De jusante mul j_e =
+    j_e O add f_e =                               # 1 ou 1 + jusante, cru
+    A_e0 f_e elemwise_mul A_e =                   # escala q
+    Dw jusante mul j_w =
+    j_w O add f_w =
+    A_w0 f_w elemwise_mul A_w =
+    Ds jusante mul j_s =
+    j_s O add f_s =
+    A_s0 f_s elemwise_mul A_s =
+    Dn jusante mul j_n =
+    j_n O add f_n =
+    A_n0 f_n elemwise_mul A_n =
+    A_e A_w add s1 =
+    s1 A_s add s2 =
+    s2 A_n add soma_A =
+
+    # chance de se mover num passo: m = mobilidade / (8 passos x lado²), no máximo 1.0
+    cel_m 10 scalar_mul lado_km =                 # 1142 m -> 11420 = 1.142 km
+    lado_km lado_km elemwise_mul l2 =
+    l2 dez_mil elemwise_div lado2 =               # km², escala q
+    lado2 8 scalar_mul oito_l2 =
+    O mobilidade mul mob =                        # km²/dia, escala q
+    # mob x 10^4 estouraria o int32 acima de 21,4 km²/dia: sobe só 10^3 e
+    # tira um 10 do divisor (mesma razão)
+    mob 1000 scalar_mul mob_up =
+    O 10 scalar_mul dez_d =
+    oito_l2 dez_d elemwise_div oito_l2_10 =
+    mob_up oito_l2_10 elemwise_div m_livre =
+    dez_mil m_livre sub sobra =
+    sobra relu sobra_pos =
+    dez_mil sobra_pos sub m =                     # min(1.0, m_livre)
+
+    O 10 scalar_mul dez =                         # fatia divide por 10 antes (int32)
+    A_e m soma_A dez fatia We =
+    A_w m soma_A dez fatia Ww =
+    A_s m soma_A dez fatia Ws =
+    A_n m soma_A dez fatia Wn =
+    We Ww add w1 =
+    w1 Ws add w2 =
+    w2 Wn add sai =
+    dez_mil sai sub W0 =                          # o que não sai, fica
+
+    # asserções: ficar nunca negativo; p0 soma 1.0
+    W0 0 >= w0_ok =
+    w0_ok tensor_sum n_ok =
+    n_ok 441 == linhas_ok =
+    lkp 10000 scalar_mul p0 =                     # LKP com 8 casas: 1.0 = 10^8 (vai ao Bark)
+    p0 tensor_sum soma_p0 =
+    soma_p0 100000000 == lkp_ok =
+} return W0, We, Ww, Ws, Wn, S, p0, m, linhas_ok, lkp_ok;
+
+# ---------------------------------------------------------------- flow 3
+# Prova de que as 5 grades fazem a mesma conta que a matriz grande P [441x441]
+# (a versão "de livro": p_novo = p · P). Monta P a partir das grades e compara.
+calc::lambda_flow confere(W0, We, Ww, Ws, Wn, S, idx) {
+    idx {rows: 21, cols: 1} reshape col =
+    idx {rows: 1, cols: 21} reshape lin =
+    col col == um_c =
+    lin lin == um_l =
+    col um_l matmul g_lin =                      # g_lin[i][j] = i
+    um_c lin matmul g_col =                      # g_col[i][j] = j
+    g_lin {rows: 441, cols: 1} reshape lin_a =   # linha da célula a
+    g_lin {rows: 1, cols: 441} reshape lin_b =   # linha da célula b
+    g_col {rows: 441, cols: 1} reshape col_a =
+    g_col {rows: 1, cols: 441} reshape col_b =
+    lin_a lin_a == uN_c =                        # [441x1] uns
+    lin_b lin_b == uN_l =                        # [1x441] uns
+    lin_a uN_l matmul La =
+    uN_c lin_b matmul Lb =
+    col_a uN_l matmul Ca =
+    uN_c col_b matmul Cb =
+    Lb La sub dl =                               # linha(b) - linha(a)
+    Cb Ca sub dc =                               # coluna(b) - coluna(a)
+
+    # de a para b: mesma célula, ou uma casa em cada direção (0/1)
+    dl 0 == mesma_l =
+    dc 0 == mesma_c =
+    dc 1 == dc_mais =
+    dc -1 == dc_menos =
+    dl 1 == dl_mais =
+    dl -1 == dl_menos =
+    mesma_l mesma_c and e_fica =
+    mesma_l dc_mais and e_leste =
+    mesma_l dc_menos and e_oeste =
+    mesma_c dl_mais and e_sul =
+    mesma_c dl_menos and e_norte =
+
+    # P[a][b] = W da direção certa, tirado da célula a
+    W0 {rows: 441, cols: 1} reshape w0 =
+    We {rows: 441, cols: 1} reshape we =
+    Ww {rows: 441, cols: 1} reshape ww =
+    Ws {rows: 441, cols: 1} reshape ws =
+    Wn {rows: 441, cols: 1} reshape wn =
+    w0 uN_l matmul W0a =                         # repete W[a] na linha a
+    we uN_l matmul Wea =
+    ww uN_l matmul Wwa =
+    ws uN_l matmul Wsa =
+    wn uN_l matmul Wna =
+    e_fica W0a elemwise_mul P0 =
+    e_leste Wea elemwise_mul Pe =
+    e_oeste Wwa elemwise_mul Pw =
+    e_sul Wsa elemwise_mul Ps =
+    e_norte Wna elemwise_mul Pn =
+    P0 Pe add r1 =
+    r1 Pw add r2 =
+    r2 Ps add r3 =
+    r3 Pn add P =                                # [441x441] escala q
+
+    # teste com uma distribuição em que toda célula tem valor diferente (1..441)
+    g_lin 21 scalar_mul t1 =
+    t1 g_col add t2 =
+    t2 1 add p_t =                               # [21x21] cru
+    p_t {rows: 1, cols: 441} reshape v =
+    v P matmul via_P =                           # jeito de livro  [1x441]
+    via_P {rows: 21, cols: 21} reshape r_P =
+    S transpose St =
+    p_t W0 We Ww Ws Wn S St espalha r_grade =    # jeito barato    [21x21]
+    r_P r_grade == igual =
+    igual tensor_sum n_igual =
+    n_igual 441 == P_ok =                        # 1 se as 441 células batem
+    P {axis: 1} tensor_sum soma_P =              # cada linha de P soma 1.0?
+    soma_P 10000 == linha_um =
+    linha_um tensor_sum n_um =
+    n_um 441 == P_estocastica =
+} return P_ok, P_estocastica;
+
+# ---------------------------------------------------------------- flow 4
+# Propagação. Sem in:: global e sem op só-local: roda no Bark (@device).
+# Um dia = 8 passos (passos do modelo, não passos de gente).
+calc::lambda_flow dia(p, W0, We, Ww, Ws, Wn, S) {
+    p p == um =                         # [21x21] uns
+    um 10000 scalar_mul unidade =       # TENSOR 10^q
+    S transpose St =
+    repeat(8):
+      p W0 We Ww Ws Wn S St unidade passo p =
+    end
+} return p;
+
+calc::lambda_flow dia1(p0, W0, We, Ww, Ws, Wn, S) @device(vm1) {
+    p0 W0 We Ww Ws Wn S dia d1 =
+} return d1;
+
+calc::lambda_flow dia2(d1, W0, We, Ww, Ws, Wn, S) @device(vm1) {
+    d1 W0 We Ww Ws Wn S dia d2 =
+} return d2;
+
+calc::lambda_flow dia3(d2, W0, We, Ww, Ws, Wn, S) @device(vm1) {
+    d2 W0 We Ww Ws Wn S dia d3 =
+} return d3;
+
+calc::lambda_flow dia4(d3, W0, We, Ww, Ws, Wn, S) @device(vm1) {
+    d3 W0 We Ww Ws Wn S dia d4 =
+} return d4;
+
+calc::lambda_flow dia5(d4, W0, We, Ww, Ws, Wn, S) @device(vm1) {
+    d4 W0 We Ww Ws Wn S dia d5 =
+} return d5;
+
+calc::lambda_flow dia6(d5, W0, We, Ww, Ws, Wn, S) @device(vm1) {
+    d5 W0 We Ww Ws Wn S dia d6 =
+} return d6;
+
+calc::lambda_flow dia7(d6, W0, We, Ww, Ws, Wn, S) @device(vm1) {
+    d6 W0 We Ww Ws Wn S dia d7 =
+} return d7;
+
+# ---------------------------------------------------------------- flow 5
+# Massa, distância ao LKP e comparação com Koester.
+calc::lambda_flow resumo(d1, d2, d3, d4, d5, d6, d7, lkp, celula, idx, koester_km, koester_p) {
+    # Massa com 8 casas (1.0 = 10^8). Cada passo trunca < 1 unidade por
+    # célula: perda máxima = 441 x 56 passos = 24696. Limite = 10^8 - 24696.
+    d7 tensor_sum massa =
+    massa 99975304 >= massa_ok =
+
+    # posição do LKP (linha, coluna), espalhada em toda célula: O·X·O soma tudo
+    idx {rows: 21, cols: 1} reshape col =
+    idx {rows: 1, cols: 21} reshape lin =
+    col col == um_c =
+    lin lin == um_l =
+    col um_l matmul I =                          # linha de cada célula
+    um_c lin matmul J =                          # coluna de cada célula
+    I I == O =
+    O 10000 scalar_mul dez_mil =
+    lkp dez_mil elemwise_div marca =             # 0/1 cru
+    marca I elemwise_mul mi =
+    O mi matmul s1 =
+    s1 O matmul lin0 =                           # linha do LKP em toda célula
+    marca J elemwise_mul mj =
+    O mj matmul s2 =
+    s2 O matmul col0 =
+
+    # distância² até o LKP em km² (sem raiz: comparar d² com r² dá no mesmo)
+    I lin0 sub di =
+    J col0 sub dj =
+    di di elemwise_mul di2 =
+    dj dj elemwise_mul dj2 =
+    di2 dj2 add c2 =                             # em células², cru
+    um_c celula matmul cel_c =
+    cel_c um_l matmul cel_q =
+    cel_q dez_mil elemwise_div cel_m =
+    cel_m 10 scalar_mul lado_km =                # escala q
+    lado_km lado_km elemwise_mul l2 =
+    l2 dez_mil elemwise_div lado2 =              # km², escala q
+    c2 lado2 elemwise_mul dist2 =                # km², escala q
+
+    # máscara [441x4]: 1 se a célula está dentro do raio k
+    dist2 {rows: 441, cols: 1} reshape d2v =
+    d2v d2v == uN_c =                            # [441x1] uns
+    koester_km koester_km == um4 =               # [1x4] uns
+    um4 100 scalar_mul cem4 =
+    koester_km cem4 elemwise_div r_cem =         # divide por 100 ANTES: 58000² estoura 32 bits
+    r_cem r_cem elemwise_mul r2 =                # raio², escala q (580² = 336400 = 33.64)
+    d2v um4 matmul D2 =                          # [441x4]
+    uN_c r2 matmul R2 =                          # [441x4]
+    D2 R2 <= dentro =                            # 0/1 cru
+
+    # probabilidade dentro de cada raio, dia a dia: [7x441] · [441x4] = [7x4]
+    d1 {rows: 1, cols: 441} reshape v1 =
+    d2 {rows: 1, cols: 441} reshape v2x =
+    d3 {rows: 1, cols: 441} reshape v3 =
+    d4 {rows: 1, cols: 441} reshape v4 =
+    d5 {rows: 1, cols: 441} reshape v5 =
+    d6 {rows: 1, cols: 441} reshape v6 =
+    d7 {rows: 1, cols: 441} reshape v7 =
+    v1 v2x {axis: 0} concat c12 =
+    c12 v3 {axis: 0} concat c123 =
+    c123 v4 {axis: 0} concat c1234 =
+    c1234 v5 {axis: 0} concat c1a5 =
+    c1a5 v6 {axis: 0} concat c1a6 =
+    c1a6 v7 {axis: 0} concat dias =
+    dias dentro matmul k8 =                      # 8 casas
+    k8 k8 == u74 =                               # [7x4] uns
+    u74 10000 scalar_mul dm =
+    k8 dm elemwise_div koester =                 # escala q (4 casas)
+
+    # erro = soma de |nosso - Koester| nos 4 raios, por dia [7x1]
+    koester {axis: 1} tensor_sum ks =
+    ks ks == um7 =                               # [7x1] uns
+    um7 koester_p matmul alvo =                  # [7x4]
+    koester alvo sub dif =
+    dif modulo adif =
+    adif {axis: 1} tensor_sum erro =
+
+    d1 {rows: 21, cols: 21} reshape mapa_d1 =
+    d2 {rows: 21, cols: 21} reshape mapa_d2 =
+    d3 {rows: 21, cols: 21} reshape mapa_d3 =
+    d4 {rows: 21, cols: 21} reshape mapa_d4 =
+    d5 {rows: 21, cols: 21} reshape mapa_d5 =
+    d6 {rows: 21, cols: 21} reshape mapa_d6 =
+    d7 {rows: 21, cols: 21} reshape mapa_d7 =
+
+    # célula mais provável de cada dia: 1 onde a chance é a maior do dia.
+    # Os 7 dias vão numa grade só, como bits: dia 1 vale 1, dia 2 vale 2,
+    # dia 3 vale 4 ... dia 7 vale 64 (a página só testa o bit do dia).
+    # O máximo [1] vira grade 21x21 com uns·max·uns (não há broadcast).
+    mapa_d1 tensor_max x1 =
+    mapa_d2 tensor_max x2 =
+    mapa_d3 tensor_max x3 =
+    mapa_d4 tensor_max x4 =
+    mapa_d5 tensor_max x5 =
+    mapa_d6 tensor_max x6 =
+    mapa_d7 tensor_max x7 =
+    x1 {rows: 1, cols: 1} reshape y1 =
+    um_c y1 matmul z1 =
+    z1 um_l matmul M1 =                       # o máximo em toda célula
+    mapa_d1 M1 >= t1 =
+    x2 {rows: 1, cols: 1} reshape y2 =
+    um_c y2 matmul z2 =
+    z2 um_l matmul M2 =                       # o máximo em toda célula
+    mapa_d2 M2 >= t2 =
+    x3 {rows: 1, cols: 1} reshape y3 =
+    um_c y3 matmul z3 =
+    z3 um_l matmul M3 =                       # o máximo em toda célula
+    mapa_d3 M3 >= t3 =
+    x4 {rows: 1, cols: 1} reshape y4 =
+    um_c y4 matmul z4 =
+    z4 um_l matmul M4 =                       # o máximo em toda célula
+    mapa_d4 M4 >= t4 =
+    x5 {rows: 1, cols: 1} reshape y5 =
+    um_c y5 matmul z5 =
+    z5 um_l matmul M5 =                       # o máximo em toda célula
+    mapa_d5 M5 >= t5 =
+    x6 {rows: 1, cols: 1} reshape y6 =
+    um_c y6 matmul z6 =
+    z6 um_l matmul M6 =                       # o máximo em toda célula
+    mapa_d6 M6 >= t6 =
+    x7 {rows: 1, cols: 1} reshape y7 =
+    um_c y7 matmul z7 =
+    z7 um_l matmul M7 =                       # o máximo em toda célula
+    mapa_d7 M7 >= t7 =
+    t2 2 scalar_mul b2 =
+    t3 4 scalar_mul b3 =
+    t4 8 scalar_mul b4 =
+    t5 16 scalar_mul b5 =
+    t6 32 scalar_mul b6 =
+    t7 64 scalar_mul b7 =
+    t1 b2 add s12 =
+    s12 b3 add s13 =
+    s13 b4 add s14 =
+    s14 b5 add s15 =
+    s15 b6 add s16 =
+    s16 b7 add topo =
+} return mapa_d1, mapa_d2, mapa_d3, mapa_d4, mapa_d5, mapa_d6, mapa_d7, massa, massa_ok, koester, erro, topo;
+
+# ---------------------------------------------------------------- saídas
+out::mapa_d1  = csv("saida/mapa_d1.csv");
+out::mapa_d2  = csv("saida/mapa_d2.csv");
+out::mapa_d3  = csv("saida/mapa_d3.csv");
+out::mapa_d4  = csv("saida/mapa_d4.csv");
+out::mapa_d5  = csv("saida/mapa_d5.csv");
+out::mapa_d6  = csv("saida/mapa_d6.csv");
+out::mapa_d7  = csv("saida/mapa_d7.csv");
+out::peso     = csv("saida/peso.csv");
+out::penhasco = csv("saida/penhasco.csv");
+out::canal    = csv("saida/canal.csv");
+out::koester  = csv("saida/koester.csv");
+out::erro     = csv("saida/erro_koester.csv");
+out::topo     = csv("saida/topo.csv");
