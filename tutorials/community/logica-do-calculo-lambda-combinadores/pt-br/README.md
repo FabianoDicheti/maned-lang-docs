@@ -59,7 +59,7 @@ Windows, use o WSL. A partir de um clone novo:
 
 ```sh
 git clone https://github.com/FabianoDicheti/maned-lang-docs.git
-cd maned-lang-docs/tutorials/logica-do-calculo-lambda-combinadores/pt-br
+cd maned-lang-docs/tutorials/community/logica-do-calculo-lambda-combinadores/pt-br
 sh check.sh                          # todos os programas, contra esperado/
 ```
 

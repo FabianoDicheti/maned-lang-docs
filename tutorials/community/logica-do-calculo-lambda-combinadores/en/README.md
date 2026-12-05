@@ -60,7 +60,7 @@ use WSL. From a fresh clone:
 
 ```sh
 git clone https://github.com/FabianoDicheti/maned-lang-docs.git
-cd maned-lang-docs/tutorials/logica-do-calculo-lambda-combinadores/en
+cd maned-lang-docs/tutorials/community/logica-do-calculo-lambda-combinadores/en
 sh check.sh                          # every program, against expected/
 ```
 

@@ -13,7 +13,7 @@ not, so what is merged here stays. How to contribute is in
 
 | Project | Author | What it shows |
 |---|---|---|
-| _yours could be first_ | | |
+| [logica-do-calculo-lambda-combinadores](logica-do-calculo-lambda-combinadores/) | [@EduLongen](https://github.com/EduLongen), [@Lucas-Dreveck](https://github.com/Lucas-Dreveck), [@mafebordignon](https://github.com/mafebordignon), [@mayumihb](https://github.com/mayumihb), [@paolajulie](https://github.com/paolajulie) | How to mock a mockingbird using Maned: Smullyan's combinator birds as postfix stack shapes, the mockingbird Maned refuses, and `@unroll(n)` as recursion with fuel. English and pt-BR editions |
 
 <!-- Add a row for your project in the same pull request, keeping the table
      alphabetical by folder name. -->
