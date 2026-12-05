@@ -1,0 +1,39 @@
+# ============================================================================
+# pca_table.mnd -- PCA of any numeric table, one row per thing, one column per measure
+# ----------------------------------------------------------------------------
+# In:  work/table.csv, numbers only (a first row of column names is skipped, with a note).
+# Out: explained [k,1]  the percentage of all the variance each component holds
+#      loadings  [d,k]  each component as a unit vector over the columns: big = it matters
+#      scores    [n,k]  each row's coordinates on the components
+#      work/pca.mnm     the fitted model: `model newrows ml_predict s =` places new rows
+#                       on the same components later, without refitting
+#
+# The return list is positional (model, scores, loadings, variance, explained, total):
+# it stops at explained, the last one written out, so nothing is printed for nothing.
+#
+# quantres=3 keeps three decimals: 7.25 is read as 7250. Below 3 the loadings have too
+# few digits to read. quantmax/quantmin are the preamble every program must declare.
+#
+# standardize: true divides each column by its own spread first, so a column measured
+# in big numbers does not drown the others. Remove it only when every column is in the
+# same unit. Without it, a column with a wide spread (thousands and up) can make a
+# variance too large for int32, and PCA refuses ("a variance does not fit int32"):
+# rescale that column, or lower quantres.
+#
+# RUN (from the project folder):  maned-run work/pca_table.mnd
+# ============================================================================
+mnd::quantmax=1000000;
+mnd::quantmin=-1000000;
+mnd::quantres=3;
+
+in::x = csv("work/table.csv");
+
+calc::ml::pca fit(x) {
+    components: 2,
+    standardize: true
+} return model, scores, loadings, variance, explained;
+
+out::model = model("work/pca.mnm");
+out::explained = csv("work/explained.csv");
+out::loadings = csv("work/loadings.csv");
+out::scores = csv("work/scores.csv");
