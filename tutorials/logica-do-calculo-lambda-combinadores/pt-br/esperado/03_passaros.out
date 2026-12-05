@@ -1,0 +1,10 @@
+flow 'passaros' outputs:
+mesmo : [2x2] = [10, 20, 30, 40]
+kestrel_fica_x : [2x2] = [10, 20, 30, 40]
+kite_fica_y : [2x2] = [99, 1, 7, 77]
+warbler_dobra : [2x2] = [20, 40, 60, 80]
+warbler_quadrado : [2x2] = [700, 1000, 1500, 2200]
+cardinal_antes : [2x2] = [-89, 19, 23, -37]
+cardinal_depois : [2x2] = [89, -19, -23, 37]
+bluebird_compoe : [2x2] = [10, 30, 20, 40]
+thrush_aplica : [2x2] = [10, 30, 20, 40]

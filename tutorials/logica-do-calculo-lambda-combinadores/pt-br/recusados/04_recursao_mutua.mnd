@@ -1,0 +1,14 @@
+# ESPERA: circular call between flows
+# Recursao mutua e sempre erro: o grafo de chamadas tem que ser um DAG.
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+in::x = 1;
+in::y = 2;
+calc::lambda_flow e_par(x) {
+    x e_impar r =
+} return r;
+
+calc::lambda_flow e_impar(x) {
+    x e_par r =
+} return r;

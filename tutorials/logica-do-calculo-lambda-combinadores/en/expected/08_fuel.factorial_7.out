@@ -1,0 +1,3 @@
+flow 'factorial' outputs:
+fact : scalar = 5040
+left : scalar = 0

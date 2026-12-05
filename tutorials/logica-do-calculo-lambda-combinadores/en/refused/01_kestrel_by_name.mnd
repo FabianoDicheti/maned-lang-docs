@@ -1,0 +1,10 @@
+# EXPECT: combinator 'kestrel' in a flow body is not executable yet
+# The bird exists as a λ-term but cannot be called by name. Write it: x y drop.
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+in::x = 1;
+in::y = 2;
+calc::lambda_flow f(x, y) {
+    x y kestrel r =
+} return r;

@@ -1,0 +1,10 @@
+# 1. the mockingbird
+M(I) is I                                -> True
+M(M)                                     -> RecursionError (it never stops)
+# 2. the sage bird, under Python's strict evaluation
+Y(fact_step)(5)                          -> RecursionError (it never stops)
+Z(fact_step)(5)                          -> 120
+[Z(fact_step)(n) for n in range(7)]      -> [1, 1, 2, 6, 24, 120, 720]
+# 3. Z again, but the IF is a function too
+to_int(Z(strict_fact_step)(church(5)))   -> RecursionError (it never stops)
+to_int(Z(lazy_fact_step)(church(5)))     -> 120

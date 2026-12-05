@@ -1,0 +1,6 @@
+flow 'stack' outputs:
+plain : scalar = 80
+with_swap : scalar = -80
+with_over : scalar = -80
+with_rot : scalar = -97
+with_minus_rot : scalar = 80

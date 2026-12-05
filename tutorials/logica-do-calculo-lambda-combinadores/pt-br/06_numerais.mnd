@@ -1,0 +1,101 @@
+# ============================================================================
+# 06_numerais.mnd - Numerais de Church: "o numero n e fazer f, n vezes"
+# ----------------------------------------------------------------------------
+# No calculo λ:   n = λf.λx. f (f (... (f x)))      (n vezes)
+#
+# Em Maned, "aplicar f n vezes" e exatamente `repeat(n)` (ou `@unroll(n)`):
+#
+#   Church                         Maned
+#   ZERO = KI = λf.λx. x           so `x` (repeat(0) e RECUSADO: 1..256)
+#   TRES f x = f (f (f x))         repeat(3): x f x = end
+#   SUCC n = λf.λx. f (n f x)      x tres mais_um       (B: um depois do outro)
+#   ADD m n = λf.λx. m f (n f x)   x tres dois          (B de novo: compor = somar)
+#   MUL m n = λf. m (n f)          repeat(2): x tres x = end   (repetir um bloco)
+#   POW m n = n m                  repeat(3): x dobra x = end, dobra = W
+#
+# O limite honesto: um numeral de Church recebe f como argumento. Em Maned o
+# f e FIXO no codigo e n tem que ser um literal conhecido na compilacao, entao
+# cada numeral e um flow proprio - uma macro, nao um valor. Nao existe PRED nem
+# numeral calculado durante a execucao. Em troca, tudo sempre termina.
+#
+# RODAR:  maned-run 06_numerais.mnd
+#         maned-run 06_numerais.mnd --in x=10      (mesmos numerais, outro x)
+# ============================================================================
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+
+in::x = 0;
+in::u = 1;
+
+# O f das contagens: "mais um". Fazer n vezes a partir de 0 da o inteiro n.
+calc::lambda_flow mais_um(x) {
+    x 1 add y =
+} return y;
+
+# O f das potencias: o warbler aplicado a soma (x + x).
+calc::lambda_flow dobra(x) {
+    x dup add y =
+} return y;
+
+calc::lambda_flow um(x) {
+    repeat(1):
+      x mais_um x =
+    end
+} return x;
+
+calc::lambda_flow dois(x) {
+    repeat(2):
+      x mais_um x =
+    end
+} return x;
+
+calc::lambda_flow tres(x) {
+    repeat(3):
+      x mais_um x =
+    end
+} return x;
+
+# MUL DOIS TRES = DOIS (TRES f): repetir duas vezes o bloco "f, tres vezes"
+calc::lambda_flow dois_vezes_tres(x) {
+    repeat(2):
+      x tres x =
+    end
+} return x;
+
+# POW DOIS TRES = TRES DOIS: dobrar, tres vezes -> 2^3
+calc::lambda_flow dois_elevado_a_tres(u) {
+    repeat(3):
+      u dobra u =
+    end
+} return u;
+
+# O mesmo TRES escrito como recursao limitada: @unroll(3) e o numeral 3.
+@unroll(3)
+calc::lambda_flow conta(x) {
+    x mais_um y =
+    y conta saida =
+} return saida;
+
+calc::lambda_flow numerais(x, u) {
+    x zero =                                  # ZERO f x = x
+    x um n1 =
+    x dois n2 =
+    x tres n3 =
+    x tres mais_um succ_tres =                # SUCC 3 = 4
+    x tres dois tres_mais_dois =              # ADD 3 2 = 5
+    x dois_vezes_tres dois_x_tres =           # MUL 2 3 = 6
+    u dois_elevado_a_tres potencia =          # POW 2 3 = 8
+    x conta unroll_3 =                        # @unroll(3) = 3
+} return zero, n1, n2, n3, succ_tres, tres_mais_dois, dois_x_tres,
+         potencia, unroll_3;
+
+# Leis que valem para QUALQUER x (rode com --in x=10 para ver).
+calc::lambda_flow leis(x, u) {
+    x tres mais_um x 4 add == lei_succ =
+    x tres dois x dois tres == lei_add_comuta =
+    x dois_vezes_tres x tres tres == lei_mul_e_composicao =
+    x conta x tres == lei_unroll_e_numeral =
+    u dois_elevado_a_tres u 8 mul == lei_pow =
+} return lei_succ, lei_add_comuta, lei_mul_e_composicao,
+         lei_unroll_e_numeral, lei_pow;

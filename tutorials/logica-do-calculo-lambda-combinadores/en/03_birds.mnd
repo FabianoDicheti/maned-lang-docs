@@ -1,0 +1,42 @@
+# ============================================================================
+# 03_birds.mnd - The birds you write instead of call
+# ----------------------------------------------------------------------------
+#   Bird        λ-term                  Maned postfix
+#   I  identity λx. x                   x
+#   K  kestrel  λx.λy. x                x y drop
+#   KI kite     λx.λy. y                x y swap drop
+#   W  warbler  λf.λx. f x x            x dup f
+#   C  cardinal λf.λx.λy. f y x         x y swap f
+#   B  bluebird λf.λg.λx. f (g x)       x g f
+#   T  thrush   λx.λf. f x              x f
+#
+# In W, C, B and T the f and g are ops written in the code: Maned is
+# first-order, so the combinator becomes the SHAPE of the expression.
+# Calling a bird by name (`x y kestrel`) is refused - see refused/. The bird
+# names are reserved, so they cannot be used as result names either.
+#
+# RUN:  maned-run 03_birds.mnd
+# ============================================================================
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+
+in::x = [[10,20],[30,40]];
+in::y = [[99, 1],[ 7,77]];
+
+calc::lambda_flow birds(x, y) {
+    x same =                                    # I  : the value itself
+    x y drop kestrel_keeps_x =                  # K  : push both, drop the second
+    x y swap drop kite_keeps_y =                # KI : swap first, then drop
+
+    x dup elemwise_add warbler_doubles =        # W  : f = add,    x + x
+    x dup matmul warbler_squares =              # W  : f = matmul, x . x
+
+    x y elemwise_sub cardinal_before =          # f x y = x - y
+    x y swap elemwise_sub cardinal_after =      # C  : f y x = y - x
+
+    x transpose relu bluebird_composes =        # B  : g = transpose, then f = relu
+    x transpose thrush_applies =                # T  : x f - postfix itself
+} return same, kestrel_keeps_x, kite_keeps_y, warbler_doubles,
+         warbler_squares, cardinal_before, cardinal_after, bluebird_composes,
+         thrush_applies;

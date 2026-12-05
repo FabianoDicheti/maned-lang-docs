@@ -1,0 +1,5 @@
+flow 'leitura' outputs:
+mesmo : [2x2] = [10, 20, 30, 40]
+total : [2x2] = [109, 21, 37, 117]
+dobro : [2x2] = [218, 42, 74, 234]
+numa_linha : [2x2] = [218, 42, 74, 234]

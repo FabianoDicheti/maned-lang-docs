@@ -1,0 +1,12 @@
+# ESPERA: repeat(0) is outside the macro-expansion bound 1..256
+# O ZERO de Church (aplicar f zero vezes) nao e repeat(0): e so o x.
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+in::x = 1;
+in::y = 2;
+calc::lambda_flow f(x) {
+    repeat(0):
+      x 1 add x =
+    end
+} return x;
