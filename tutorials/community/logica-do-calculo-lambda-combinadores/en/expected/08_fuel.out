@@ -1,0 +1,15 @@
+flow 'guide' outputs:
+p : [2x1] = [5, 1]
+flow 'factorial' outputs:
+fact : scalar = 720
+left : scalar = 0
+flow 'factorial_direct' outputs:
+fact : scalar = 720
+flow 'fibonacci' outputs:
+fib : scalar = 6765
+next : scalar = 10946
+left : scalar = 0
+flow 'out_of_fuel' outputs:
+left : scalar = 3
+accumulator : scalar = 120
+direct : scalar = 360

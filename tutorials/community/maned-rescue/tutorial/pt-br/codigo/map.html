@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="__LANG__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f2f5f7; color: #172b3a; font: 1rem system-ui, sans-serif; }
+  main { max-width: 60rem; margin: auto; padding: clamp(1rem, 4vw, 2.5rem); }
+  h1 { margin: 0 0 .4rem; font-size: clamp(1.55rem, 4vw, 2.3rem); }
+  p { margin: .45rem 0; }
+  .controls { display: flex; flex-wrap: wrap; gap: .8rem 1.3rem; margin: 1.25rem 0; }
+  label { display: flex; align-items: center; gap: .5rem; font-weight: 600; }
+  select { font: inherit; color: inherit; padding: .3rem; border: 1px solid #687b89; border-radius: .3rem; }
+  .layout { display: grid; grid-template-columns: minmax(0, 34rem) minmax(13rem, 1fr); gap: 1.5rem; }
+  .axes { display: flex; justify-content: space-between; margin-bottom: .35rem; font-size: .86rem; }
+  #grid { display: grid; grid-template: repeat(21, minmax(0, 1fr)) / repeat(21, minmax(0, 1fr)); aspect-ratio: 1; border: 1px solid #84939d; }
+  .cell { display: grid; place-items: center; border: .5px solid #2337492b; position: relative; }
+  .cell.priority { outline: 1px solid #98452b; outline-offset: -1px; }
+  .cell.rio::before, .cell.trilha::after { content: ""; position: absolute; width: 40%; height: 40%; }
+  .cell.rio::before { background: #62e8fa; border: 1px solid #005d79; border-radius: 50%; }
+  .cell.trilha::after { border-bottom: 2px dashed #111827; }
+  .cell.lkp { z-index: 1; outline: 3px solid #a33312; outline-offset: -2px; }
+  .cell.lkp span { color: #681d08; background: #fff2c8; line-height: 1; z-index: 2; }
+  .scale { height: .55rem; border: 1px solid #84939d; margin: .6rem 0 .25rem; }
+  .scale-labels { display: flex; justify-content: space-between; font-size: .86rem; }
+  aside { background: white; padding: 1rem; border: 1px solid #cbd7df; border-radius: .45rem; align-self: start; }
+  ul { list-style: none; padding: 0; margin: .75rem 0; }
+  li { margin: .55rem 0; }
+  .legend { display: inline-grid; width: 1em; height: 1em; place-items: center; margin-right: .35rem; vertical-align: -.07em; }
+  .legend.lkp { background: #fff2c8; color: #a33312; }
+  .legend.river { border-radius: 50%; background: #62e8fa; border: 1px solid #005d79; }
+  .legend.trail { border-bottom: 2px dashed #111827; }
+  .legend.priority { border: 1px solid #98452b; }
+  @media (max-width: 680px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>__TITLE__</h1>
+  <p id="area"></p>
+  <p id="parameters"></p>
+  <div class="controls">
+    <label><span id="day-label"></span><select id="day"></select></label>
+    <label><span id="layer-label"></span><select id="layer"></select></label>
+  </div>
+  <div class="layout">
+    <section>
+      <div class="axes"><span id="north"></span><span id="east"></span></div>
+      <div id="grid"></div>
+      <div class="scale" id="scale" aria-hidden="true"></div>
+      <div class="scale-labels"><span id="scale-min"></span><span id="scale-max"></span></div>
+    </section>
+    <aside>
+      <div id="stats" aria-live="polite"></div>
+      <ul id="legend"></ul>
+      <a href="saida/summary.csv">summary.csv</a>
+    </aside>
+  </div>
+</main>
+<script>
+  const data = __DATA__;
+  const labels = data.labels;
+  const get = (id) => document.getElementById(id);
+  const text = (id, value) => { get(id).textContent = value; };
+  const number = new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 4 });
+  const percent = new Intl.NumberFormat(document.documentElement.lang, {
+    style: "percent", maximumFractionDigits: 6,
+  });
+  const day = get("day");
+  const layer = get("layer");
+  const grid = get("grid");
+  const minElevation = Math.min(...data.elevation);
+  const maxElevation = Math.max(...data.elevation);
+  const ceiling = .05;
+
+  for (const key of ["area", "north", "east"]) text(key, labels[key]);
+  text("day-label", labels.day);
+  text("layer-label", labels.layer);
+  text("parameters", data.parameters.map(([key, value]) => {
+    const formatted = key === "move_q" ? percent.format(value) : number.format(value);
+    const units = key === "mobility" ? ` km²/${labels.day.toLowerCase()}` : "";
+    return `${labels[key]} ${formatted}${units}`;
+  }).join(" · "));
+  data.days.forEach((_, index) => day.add(new Option(index + 1, index)));
+  for (const key of ["probability", "elevation"]) layer.add(new Option(labels[key], key));
+  for (const key of ["lkp", "river", "trail", "priority"]) {
+    const item = document.createElement("li");
+    const symbol = document.createElement("span");
+    symbol.className = `legend ${key}`;
+    symbol.setAttribute("aria-hidden", "true");
+    if (key === "lkp") symbol.textContent = "×";
+    item.append(symbol, labels[key]);
+    get("legend").append(item);
+  }
+
+  function draw() {
+    const values = data.days[Number(day.value)];
+    const showElevation = layer.value === "elevation";
+    const priority = new Set(values.priority);
+    const cells = document.createDocumentFragment();
+    values.probability.forEach((p, idx) => {
+      const row = Math.floor(idx / 21);
+      const col = idx % 21;
+      const altitude = data.elevation[idx];
+      const shade = showElevation ? (altitude - minElevation) / (maxElevation - minElevation)
+                                  : Math.min(p / ceiling, 1);
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      cell.classList.toggle("priority", !showElevation && priority.has(idx));
+      for (const key of Object.keys(data.layers)) cell.classList.toggle(key, data.layers[key][idx]);
+      cell.style.background = showElevation ? `hsl(38 36% ${96 - 58 * shade}%)`
+                                           : `hsl(218 62% ${97 - 66 * shade}%)`;
+      cell.title = `${labels.row} ${row}, ${labels.col.toLowerCase()} ${col} · ${percent.format(p)} · ${number.format(altitude)} m`;
+      if (data.layers.lkp[idx]) {
+        const marker = document.createElement("span");
+        marker.textContent = "×";
+        cell.append(marker);
+      }
+      cells.append(cell);
+    });
+    grid.replaceChildren(cells);
+    get("scale").style.background = showElevation ? "linear-gradient(90deg,#f9f6f0,#846d3e)"
+                                                  : "linear-gradient(90deg,#f3f6fc,#1e417f)";
+    text("scale-min", showElevation ? `${number.format(minElevation)} m` : percent.format(0));
+    text("scale-max", showElevation ? `${number.format(maxElevation)} m` : `≥ ${percent.format(ceiling)}`);
+    const [, row, col, peak, count, mass] = values.stats;
+    const lines = [
+      `${labels.peak} ${percent.format(Number(peak))} (${row}, ${col})`,
+      `${labels.cells} ${count} · ${labels.mass.toLowerCase()} ${percent.format(Number(mass))}`,
+    ];
+    get("stats").replaceChildren(...lines.map((line) => {
+      const p = document.createElement("p");
+      p.textContent = line;
+      return p;
+    }));
+  }
+
+  day.addEventListener("change", draw);
+  layer.addEventListener("change", draw);
+  draw();
+</script>
+</body>
+</html>

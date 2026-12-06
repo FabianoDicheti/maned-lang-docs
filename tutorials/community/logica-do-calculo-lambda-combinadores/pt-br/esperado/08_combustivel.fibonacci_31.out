@@ -1,0 +1,4 @@
+flow 'fibonacci' outputs:
+fib : scalar = 832040
+prox : scalar = 1346269
+resto : scalar = 1

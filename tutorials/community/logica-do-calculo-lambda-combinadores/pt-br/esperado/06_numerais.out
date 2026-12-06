@@ -1,0 +1,16 @@
+flow 'numerais' outputs:
+zero : scalar = 0
+n1 : scalar = 1
+n2 : scalar = 2
+n3 : scalar = 3
+succ_tres : scalar = 4
+tres_mais_dois : scalar = 5
+dois_x_tres : scalar = 6
+potencia : scalar = 8
+unroll_3 : scalar = 3
+flow 'leis' outputs:
+lei_succ : scalar = 1
+lei_add_comuta : scalar = 1
+lei_mul_e_composicao : scalar = 1
+lei_unroll_e_numeral : scalar = 1
+lei_pow : scalar = 1

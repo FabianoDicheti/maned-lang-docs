@@ -1,0 +1,2 @@
+flow 'factorial_direct' outputs:
+fact : scalar = 0

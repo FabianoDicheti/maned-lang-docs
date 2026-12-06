@@ -1,0 +1,6 @@
+flow 'pilha' outputs:
+sem_op : scalar = 80
+com_swap : scalar = -80
+com_over : scalar = -80
+com_rot : scalar = -97
+com_menos_rot : scalar = 80

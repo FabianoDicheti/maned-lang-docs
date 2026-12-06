@@ -1,0 +1,26 @@
+# ============================================================================
+# 01_leitura.mnd - Como ler uma linha de Maned
+# ----------------------------------------------------------------------------
+# Toda linha dentro de um flow tem o mesmo formato:
+#
+#     <valores e operacoes, em postfix>   <nome novo>   =
+#
+# Primeiro os operandos, depois a operacao, e o nome no fim e onde o
+# resultado fica guardado. Uma palavra sozinha e um valor (um parametro ou um
+# resultado anterior); uma palavra seguida de `=` e um nome NOVO.
+#
+# RODAR:  maned-run 01_leitura.mnd
+# ============================================================================
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+
+in::x = [[10,20],[30,40]];
+in::y = [[99, 1],[ 7,77]];
+
+calc::lambda_flow leitura(x, y) {
+    x mesmo =                         # um valor, nenhuma operacao: so um nome novo
+    x y elemwise_add total =          # dois valores, a operacao, o nome
+    total 2 mul dobro =               # um resultado e um valor como outro qualquer
+    x y elemwise_add 2 mul numa_linha =   # o mesmo, sem dar nome ao meio
+} return mesmo, total, dobro, numa_linha;

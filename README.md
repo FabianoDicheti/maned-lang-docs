@@ -16,6 +16,10 @@ and what is published cannot drift apart.
 If you spot an error, open an issue. That is the channel that reaches the
 source.
 
+**The exception is [`tutorials/community/`](tutorials/community/).** That folder
+belongs to contributors. The sync never touches it, and pull requests that add
+your own Maned project there are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## What is here
 
 | Path | What |
@@ -27,7 +31,10 @@ source.
 | `tutorials/system-one-tutorial/` | The complete project of the [System One tutorial](https://maned-lang.com/tutorial.html), speed-first edition: programs, policy, corpus, the shell runbook and the Python, Kotlin and Rust apps, deployable from zero |
 | `tutorials/system-one-accurate/` | The [accuracy-first edition](https://maned-lang.com/tutorial-accurate.html) of the same project: two teachers (XLM-R and an entailment model), a prototype judge, the agreement learning rule, the Python app |
 | `tutorials/PCA-tutorial/` | The complete project of the [PCA explorer tutorial](https://maned-lang.com/tutorial-pca.html): the features and PCA programs, the page, the example images and the numpy check |
+| `tutorials/community/` | Projects contributed by the community, one folder each. **Open to pull requests** |
+| `tutorials/pca-agent-tutorial/` | How to use the PCA setup agent (`tutorials/pca-setup-agent`) and what it is for, in English (`en/`) and Brazilian Portuguese (`pt-BR/`) |
 | `.github/workflows/pages.yml` | Builds and deploys on every push to `main` |
+| `.github/workflows/community-guard.yml` | Fails any pull request that changes files outside `tutorials/community/` |
 
 ## Building locally
 

@@ -1,0 +1,14 @@
+# EXPECT: circular call between flows
+# Mutual recursion is always an error: the call graph must be a DAG.
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+in::x = 1;
+in::y = 2;
+calc::lambda_flow is_even(x) {
+    x is_odd r =
+} return r;
+
+calc::lambda_flow is_odd(x) {
+    x is_even r =
+} return r;

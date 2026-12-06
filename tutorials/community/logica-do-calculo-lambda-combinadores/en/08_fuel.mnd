@@ -1,0 +1,119 @@
+# ============================================================================
+# 08_fuel.mnd - Recursion without Y: @unroll(n) as a fixed point with fuel
+# ----------------------------------------------------------------------------
+# Under strict evaluation Y f = f (Y f) never stops, and Maned has no way to
+# delay a computation (07_mockingbird.py). So Maned does not offer an
+# unbounded fixed point. It offers @unroll(n): at compile time the body is
+# expanded into exactly n copies, and the innermost self-call returns its own
+# arguments (returns[i] = args[i]).
+#
+# There is no branch at run time, so the base case has to be ARITHMETIC: the
+# Church mask from 05_booleans.mnd. @unroll(n) + mask = a fixed point with
+# fuel n. Run out of fuel and the answer is wrong IN SILENCE - unless the
+# program carries a witness of how much work was left.
+#
+# RUN:  maned-run 08_fuel.mnd
+#       maned-run 08_fuel.mnd --flow factorial --in n=7
+# ============================================================================
+mnd::quantmax=100000;
+mnd::quantmin=-100000;
+mnd::quantres=0;
+
+in::W = [[1,1],[0,1]];
+in::h = [[0],[1]];
+in::n = 6;
+in::k = 20;
+
+# IF of 05_booleans.mnd (each file stands alone)
+calc::lambda_flow pick(c, a, b) {
+    c a elemwise_mul k_branch =
+    1 c sub b elemwise_mul ki_branch =
+    k_branch ki_branch elemwise_add r =
+} return r;
+
+# --- 1. The documentation's example: the unroll count shows in the answer ---
+@unroll(5)
+calc::lambda_flow power(h, W) {
+    W h matmul h2 =
+    h2 W power out =
+} return out;
+
+calc::lambda_flow guide(h, W) {
+    h W power p =                        # W^5 . h = [5, 1]
+} return p;
+
+# --- 2. Factorial with an accumulator: the state is (n, acc) ---------------
+# step: if n > 0 then (n-1, acc*n) else (n, acc)    <- base case by mask
+@unroll(12)
+calc::lambda_flow fact_step(n, acc) {
+    n 0 > c =
+    c n 1 pick factor =                  # factor = n if c, else 1 (acc freezes)
+    acc factor mul acc2 =
+    n c sub n2 =                         # n only goes down while c = 1
+    n2 acc2 fact_step n3, acc3 =
+} return n3, acc3;
+
+# Fuel 12: exact for n <= 12. `left` is the n that was not consumed: if it is
+# > 0 the fuel ran out and `fact` is wrong. The accumulator makes the error
+# DETECTABLE; the direct style below does not.
+calc::lambda_flow factorial(n) {
+    n 1 fact_step left, fact =
+} return fact, left;
+
+# --- 3. "Direct" factorial, n * fact(n-1), the textbook style ---------------
+# It needs n+1 copies, not n: the base case (n = 0 -> 1) takes one copy. With
+# n = 12 and @unroll(12) the innermost copy returns its argument 0 where 0! = 1
+# belongs, and the whole product becomes 0. Exact for n <= 11.
+@unroll(12)
+calc::lambda_flow direct_step(n) {
+    n 0 > c =
+    n c sub direct_step r0 =
+    c n r0 mul 1 pick r =                # IF (n>0) (n * fact(n-1)) 1
+} return r;
+
+calc::lambda_flow factorial_direct(n) {
+    n direct_step fact =
+} return fact;
+
+# --- 4. Fibonacci: state (a, b, k) -> (b, a+b, k-1) while k > 0 -----------
+@unroll(30)
+calc::lambda_flow fib_step(a, b, k) {
+    k 0 > c =
+    c b a pick a2 =
+    c a b add b pick b2 =
+    k c sub k2 =
+    a2 b2 k2 fib_step a3, b3, k3 =
+} return a3, b3, k3;
+
+# Fuel 30: exact for k <= 30 (k = 31 returns fib(30) without a word;
+# `left` > 0 gives it away).
+calc::lambda_flow fibonacci(k) {
+    0 1 k fib_step fib, next, left =
+} return fib, next, left;
+
+# --- 5. Not enough fuel: wrong, in silence ----------------------------------
+# The same steps with @unroll(3). For n = 6, three copies are missing.
+@unroll(3)
+calc::lambda_flow short_fact_step(n, acc) {
+    n 0 > c =
+    c n 1 pick factor =
+    acc factor mul acc2 =
+    n c sub n2 =
+    n2 acc2 short_fact_step n3, acc3 =
+} return n3, acc3;
+
+@unroll(3)
+calc::lambda_flow short_direct_step(n) {
+    n 0 > c =
+    n c sub short_direct_step r0 =
+    c n r0 mul 1 pick r =
+} return r;
+
+# Both styles are wrong, and wrong DIFFERENTLY, because the innermost copy
+# returns its arguments:
+#   accumulator: returns (n=3, acc=6*5*4)            -> 120, and left = 3 tells
+#   direct:      returns the argument n=3 for fact(3) -> 6*5*4*3 = 360
+calc::lambda_flow out_of_fuel(n) {
+    n 1 short_fact_step left, accumulator =
+    n short_direct_step direct =
+} return left, accumulator, direct;

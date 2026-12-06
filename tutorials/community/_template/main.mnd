@@ -1,0 +1,14 @@
+# <Project name>: replace this starter with your program.
+# Run:  maned-run main.mnd
+mnd::quantmax=1000000;
+mnd::quantmin=-1000000;
+mnd::quantres=0;
+
+in::a = 3 3 random;                # 3x3 reproducible pseudo-random
+in::b = 3 eye;                     # 3x3 identity
+
+calc::lambda_flow starter(a, b) {
+    a b matmul product =
+    product relu activated =
+    activated tensor_sum total =
+} return product, total;

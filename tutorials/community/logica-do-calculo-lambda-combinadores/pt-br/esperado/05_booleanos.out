@@ -1,0 +1,19 @@
+flow 'tabela_verdade' outputs:
+p : [4] = [1, 1, 0, 0]
+q : [4] = [1, 0, 1, 0]
+nao_p : [4] = [0, 0, 1, 1]
+p_e_q : [4] = [1, 0, 0, 0]
+p_ou_q : [4] = [1, 1, 1, 0]
+flow 'if_de_church' outputs:
+um_escolhe_x : [2x2] = [10, 20, 30, 40]
+zero_escolhe_y : [2x2] = [99, 1, 7, 77]
+c : [2x2] = [0, 1, 1, 0]
+maior : [2x2] = [99, 20, 30, 77]
+menor : [2x2] = [10, 1, 7, 40]
+flow 'leis' outputs:
+lei_not : [4] = [1, 1, 1, 1]
+lei_and : [4] = [1, 1, 1, 1]
+lei_or : [4] = [1, 1, 1, 1]
+lei_true_e_k : [2x2] = [1, 1, 1, 1]
+lei_false_e_ki : [2x2] = [1, 1, 1, 1]
+lei_cardinal_e_not : [2x2] = [1, 1, 1, 1]
