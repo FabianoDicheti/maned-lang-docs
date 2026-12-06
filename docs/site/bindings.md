@@ -1,7 +1,7 @@
 # Integration
 
-*Maned embeds. Three libraries — Python, Kotlin and Rust, at 0.4.x
-tracking engine 0.4.0 — call `.mnd` scripts **in-process**: the same
+*Maned embeds. Three libraries — Python, Kotlin and Rust, all at 0.4.x —
+call `.mnd` scripts **in-process**: the same
 request→response contract as [`maned-serve`](guides/remote-workers.html)'s
 REST API, minus the socket. Each test suite proves its responses
 **byte-identical** to what the HTTP server returns for the same script and
@@ -11,7 +11,8 @@ body. This page is the map; each language has its own step-by-step guide:
 
 ![A maned wolf having coffee with two snakes and a crab](assets/img/wolf-polyglot.png)
 
-One script serves every example in this section:
+One script serves every example in this section. Save it as `scoring.mnd`
+in the directory you run from:
 
 ```mnd
 mnd::quantmax=30000;
@@ -71,8 +72,10 @@ extracts and loads it itself. JDK 22+, plus the
 ```kotlin
 import dev.maned.Maned
 
-Maned.load("scoring.mnd").use { s ->
-    println("y = " + s.run("""{"x": [[2,0],[0,2]]}""").outputs["y"])
+fun main() {
+    Maned.load("scoring.mnd").use { s ->
+        println("y = " + s.run("""{"x": [[2,0],[0,2]]}""").outputs["y"])
+    }
 }
 ```
 
@@ -93,14 +96,18 @@ cargo add maned
 ```
 
 The crate links `libmaned_c` at build time: install the engine first (the
-library ships in the `maned-capi-0.4.0-<target>.tar.gz` release asset),
+library ships in the `maned-capi-0.4.3-<target>.tar.gz` release asset),
 and `build.rs` finds it via `MANED_LIB_DIR`, pkg-config, or the standard
-prefixes.
+prefixes. Your binary also needs an rpath to it — a short `build.rs`
+of your own, shown in the [Rust guide](integration/rust.html).
 
 ```rust
-let mut script = maned::load("scoring.mnd")?;
-let y = script.run(&serde_json::json!({"x": [[2, 0], [0, 2]]}))?.tensor("y")?;
-println!("y = shape {:?}, data {:?}", y.shape, y.data);
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut script = maned::load("scoring.mnd")?;
+    let y = script.run(&serde_json::json!({"x": [[2, 0], [0, 2]]}))?.tensor("y")?;
+    println!("y = shape {:?}, data {:?}", y.shape, y.data);
+    Ok(())
+}
 ```
 
 ```text
@@ -113,6 +120,11 @@ to Bark. Crates on [crates.io](https://crates.io/crates/maned) (plus
 [maned-sys](https://crates.io/crates/maned-sys)), API docs on
 [docs.rs](https://docs.rs/maned); source at
 [github.com/FabianoDicheti/maned-rs](https://github.com/FabianoDicheti/maned-rs).
+
+The same script, run from each language's project directory as its guide
+sets it up:
+
+![A terminal: in python/scoring, .venv/bin/python scoring.py prints y = 2, 4, 0, 2 and engine 0.4.2; in kotlin/scoring, gradle -q run prints y = 2,4,0,2 | engine 0.4.2; in rust/scoring, cargo run -q prints y = shape 2, 2, data 2, 4, 0, 2 and engine 0.4.3](assets/img/screens/bindings/three-languages.png "One scoring.mnd, three in-process runs, the same four integers. The engine line is the library each binding loaded: 0.4.2 in the wheel and the jar, 0.4.3 from the Rust capi tarball.")
 
 ## What holds across all three
 
@@ -133,7 +145,7 @@ to Bark. Crates on [crates.io](https://crates.io/crates/maned) (plus
 |---|---|---|---|
 | [Python](integration/python.html) | `pip install manedpy` | bundled in the wheel | macOS (universal), Linux x86-64 / arm64 |
 | [Kotlin](integration/kotlin.html) | `dev.maned:maned:0.4.3` | bundled in the classifier jar | JDK 22+, macOS / Linux x86-64 / arm64 |
-| [Rust](integration/rust.html) | `cargo add maned` | linked at build from the engine install | macOS, Linux x86-64 / arm64 |
+| [Rust](integration/rust.html) | `cargo add maned` | linked at build from the `maned-capi` tarball | macOS, Linux x86-64 / arm64 |
 
 Windows is not supported, matching the [toolchain](install.html).
 

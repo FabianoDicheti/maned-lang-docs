@@ -54,6 +54,8 @@ memory to be right more often and to learn only what it can trust.
 | memories | `memory.dqt` | `memory.dqt` + `protos.dqt`, one centroid per label |
 | apps | Python, Kotlin, Rust | Python |
 
+![One request through the accuracy-first loop: a known text answers from the count memory; otherwise one XLM embedding feeds the prototype judge, which answers when it is sure and has evidence; otherwise the NLI worker decides, and the agree gate writes the label to both memories or holds it in pending.tsv](assets/img/s1acc-arch.png "Every answer is reported; only what both teachers agree on is learned.")
+
 Everything that is not on this page — the worker stick, the model, the
 count memory, the lookup program, the record, the service — is the first
 tutorial's, unchanged: the project folder carries the same files. The five
@@ -64,6 +66,7 @@ parts below are what changed.
 ```
 system_one_accurate/
   00_download.sh  00_provision.mnd  00_embed_check.mnd      the worker, as before
+  00_provision_nli.mnd                                     the NLI model to the second worker
   00_init_memory.mnd  00_init_protos.mnd  00_setup.sh      TWO empty memories
   01_lookup.mnd                                            the known-text cache (the first tutorial's)
   02_label_embed.mnd  02_proto_classify.mnd                a description to its anchor; the judge
@@ -99,9 +102,40 @@ worker of our bench, so a three-label question costs about 0.7 s and a
 fourteen-label one about 3 s. That is the price of this edition, and
 the prototype judge of part 2 exists to pay it as rarely as possible.
 
-Boot a second computer from the stick, provision the NLI model onto its
-disk as part 2 of the first tutorial did with the XLM, and put its address
-in a second env file. Its login is its own:
+### 2. Build the second worker
+
+It is a second computer, set up exactly like the first tutorial's
+[worker machine](tutorial.html), with two differences: its own image and
+its own model. Everything else (the stick, the boot menu, the screen, the
+`I` install page, the identity keys) is the same, so this section lists
+only the commands.
+
+![The second worker from a download to ready: the image and the model, sha256-checked; a stick and the whole-disk install; 00_provision_nli.mnd; POST /api/nli](assets/img/s1acc-nli-worker.png "The XLM worker's path, with the NLI image and model.")
+
+**What it needs.** The model is smaller than XLM-R large: the worker asks
+for **2382 MiB above the 4 GiB line**, so a 6 GB machine passes (a 4 GB
+one fails the `memory` check, and the screen says how much is missing).
+Same CPU, disk and Ethernet rules as the XLM worker; about 1 GB of disk
+for the weights.
+
+**The image.** Download it from the same release as the XLM one and check
+it against the same `SHA256SUMS`:
+
+```sh
+curl -fsSLO https://github.com/FabianoDicheti/maned/releases/latest/download/maned-nli-usb.img
+curl -fsSLO https://github.com/FabianoDicheti/maned/releases/latest/download/SHA256SUMS
+shasum -a 256 -c SHA256SUMS --ignore-missing      # Linux: sha256sum -c SHA256SUMS --ignore-missing
+```
+
+Write it to a stick with `dd` exactly as for `maned-xlm-usb.img`, boot the
+second computer from it, press `I`, `1`, type `replace`, Enter, then power
+off, remove the stick and boot from the disk. The prebuilt image carries
+the same generic identity, alias `maned-machine`, user `worker`, password
+`12345`; change it with `P` like the first one.
+
+![The NLI worker right after the whole-disk install: BARKID and identity partitions written, NOT READY: engine until the model arrives](assets/img/screens/tutorial-accurate/nli-installed.png "Installed from the stick. Remove the stick and boot from the disk.")
+
+**Its address and login** go in a second env file, next to the first:
 
 ```sh
 umask 077
@@ -112,9 +146,89 @@ export NLI_PASS=12345
 EOF
 ```
 
+**The model.** `WITH_WEIGHTS=1 ./00_download.sh` fetches both models
+(`mdeberta-nli.int32.dqt` is 909 MB, checked against
+`nli/model_nli.sha256`), and `00_provision_nli.mnd` sends it, the same
+`tensor::provision` call as the XLM's, aimed at the second device:
+
+```mnd
+# 00_provision_nli.mnd -- send the NLI model to the second worker (tensor::provision)
+#
+#   . ~/.config/maned/nli.env && maned-run 00_provision_nli.mnd      (once per NLI worker)
+#
+# The same call as 00_provision.mnd, aimed at the NLI worker and its own file:
+# mDeBERTa-v3-base-mnli-xnli as exact integers, 909 MB, fetched by
+# `WITH_WEIGHTS=1 ./00_download.sh`. The worker checks the sha256 against its
+# pin (nli/model_nli.sha256) and answers PASS, `already-provisioned`, or a
+# refusal (E036 with the worker's text) that leaves its disk untouched.
+#
+# The address and the login come from the environment (~/.config/maned/nli.env,
+# sourced once per shell), never from this file.
+mnd::quantmax = 2147483;
+mnd::quantmin = -2147483;
+mnd::quantres = 5;
+
+device::nli {
+    host = env("S1_NLI_HOST");      # the NLI worker's address, from the environment
+    port = 4780;
+    user = env("NLI_USER");
+    pass = env("NLI_PASS");
+}
+
+tensor::provision("nli", "work/mdeberta-nli.int32.dqt");
+```
+
+```sh
+. ~/.config/maned/nli.env
+WITH_WEIGHTS=1 ./00_download.sh
+maned-run 00_provision_nli.mnd
+```
+
+![Provisioning the NLI worker: sha256 computed while streaming, the worker's survey, then PASS with its sha256, write and load timings](assets/img/screens/tutorial-accurate/nli-provision.png "About 15 s on a virtual machine once the 909 MB file has crossed the LAN.")
+
+If the answer is `HTTP 500: disk write failed` on a disk that was just
+installed, power-cycle the worker and run the program again: the partition
+was created, and the second attempt writes the model (see the note in
+[the Proxmox recipe](#proxmox)). After a reboot the worker loads the model
+from its disk on its own and the screen reads `ready`:
+
+![The NLI worker booted from its disk, ready, serving POST /api/nli](assets/img/screens/tutorial-accurate/nli-ready.png "boot: disk, ready, and the log shows the /api/nli requests of the next step.")
+
 `/api/status` says `service: maned-nli-bark` when it is the right one.
 
-### 2. Hypotheses beside descriptions
+<a id="proxmox"></a>
+**Both workers as Proxmox VMs.** Tested on Proxmox VE 9 with a 12 GB
+host: the XLM worker in a 7 GB VM, the NLI worker in a 4.5 GB one, both
+`q35`, SeaBIOS, `cpu host`, a virtio NIC and a 4 GB disk. One detail
+matters: the worker uses the first AHCI controller it finds, which on a
+`q35` machine is the built-in one, while Proxmox puts its SATA disks on a
+second controller. So the disks are attached to the built-in controller
+with `args`, not as `sata0` (`101` and the volume names are examples):
+
+![Both workers as Proxmox VMs on one private bridge: VM 101 xlm with 7168 MB and VM 102 nli with 4608 MB, each disk attached to the built-in q35 AHCI controller, reached on TCP 4780](assets/img/s1acc-proxmox.png "About 11.8 GB of VM memory for both at once.")
+
+```sh
+qm create 101 --name xlm --machine q35 --bios seabios --cpu host --cores 4 \
+  --memory 7168 --balloon 0 --net0 virtio,bridge=vmbr1 --serial0 socket --vga std --ostype other
+qm importdisk 101 maned-xlm-usb.img local-lvm          # -> vm-101-disk-0, the stick
+pvesm alloc local-lvm 101 vm-101-disk-1 4G             # the worker's own disk
+qm set 101 --args "-drive file=/dev/pve/vm-101-disk-1,if=none,id=d0,format=raw,cache=writeback,aio=threads \
+  -device ide-hd,bus=ide.0,drive=d0,bootindex=2 \
+  -drive file=/dev/pve/vm-101-disk-0,if=none,id=d1,format=raw,cache=writeback,aio=threads \
+  -device ide-hd,bus=ide.1,drive=d1,bootindex=1"
+qm start 101
+```
+
+The NLI VM is the same with `maned-nli-usb.img` and `--memory 4608`. After
+the `I` install, drop the second `-drive`/`-device` pair from `args` (the
+stick) and restart. The memory figure is the RAM *above 4 GiB* that a
+`q35` machine gives the guest (everything past its first 2 GiB), so 7168
+leaves the XLM worker 5120 MiB for its 5078 and 4608 leaves the NLI worker
+2560 for its 2382. Both VMs at once need about 11.8 GB for themselves.
+The network side (a private bridge, DHCP leases, the port forward) is the
+one in [Set up a Bark machine](bark-machines.html#bark-in-a-virtual-machine-proxmox).
+
+### 3. Hypotheses beside descriptions
 
 The XLM lane describes a label; the NLI lane tests a sentence about the
 text. The two are not the same sentence: a description is written to be
@@ -132,7 +246,7 @@ The registry mirrors the descriptions': `work/descs_nli.tsv` holds
 has no hypothesis on file, its description is used as one — it works,
 less well.
 
-### 3. The tokenizer runs on your side
+### 4. The tokenizer runs on your side
 
 `00_download.sh` fetches one more file: the NLI model's SentencePiece
 model, 4 MB, MIT. The pair is tokenized like `DebertaV2Tokenizer` does —
@@ -152,7 +266,7 @@ of part 2.
 work/sentencepiece.bpe.model: kept
 work/xlm-stats.dqt: kept
 work/nli-spm.model: kept
-work/xlmr-large.int32.dqt: skipped (WITH_WEIGHTS=1 fetches it; only 00_provision.mnd needs it)
+work/xlmr-large.int32.dqt, work/mdeberta-nli.int32.dqt: skipped (WITH_WEIGHTS=1 fetches them; only the two provision programs need them)
 download done
 ```
 
@@ -434,6 +548,8 @@ vectors — exactly the rows `02_label_embed.mnd` already produces — counted
 as `warm` texts (3 in `proto_policy.csv`): the judge begins as the
 zero-shot classifier of the first tutorial and becomes a nearest-centroid
 classifier as texts arrive, with no switch and no second formula.
+
+![The prototype judge: anchors from the label descriptions and the protos.dqt sums make 32 centroids, unit((warm·a + sum)/(warm + n)); the text's vector is scored against them, and the margin and the evidence count decide the tier](assets/img/s1acc-judge.png "An anchor counts as three texts; every learned text moves its centroid.")
 
 `02_proto_classify.mnd`:
 
@@ -881,6 +997,8 @@ of part 4 this writes a quarter of the texts at 76 % label precision, where
 either teacher alone would write them all at 44–54 %. A loop that learns a
 wrong label pays for it on every later text; a loop that holds a doubtful
 one pays a line in a file.
+
+![The learning rule: the XLM's zero-shot anchor and the NLI teacher's label must agree and the NLI margin clear 250 permille; then record_both writes both memories, otherwise the text waits in pending.tsv for you to confirm](assets/img/s1acc-loop.png "The anchor is fixed, so the gate cannot feed the judge its own answers.")
 
 Why the anchor and not the judge itself? We measured that too: a gate that
 asks the prototype judge to agree writes only the texts the judge already
@@ -1338,6 +1456,34 @@ def show_pending():
     print("teacher\tmargin\tjudge\tcandidates\ttext")
     for r in rows:
         print("\t".join(r.split("\t")[:5]))
+
+
+def pending():
+    """the held answers (work/pending.tsv) as dicts, for a UI: teacher, margin, judge, candidates, text"""
+    out = []
+    for r in lines("work/pending.tsv"):
+        f = r.split("\t")
+        if len(f) >= 5:
+            out.append({"teacher": f[0], "margin": int(f[1]), "judge": f[2], "candidates": f[3].split("|"), "text": f[4]})
+    return out
+
+
+def resolve_text(text, name=None):
+    """learn one held answer by its text (name None = the teacher's label) and drop the rows
+    asking that same question; the same text held under other candidates stays queued.
+    Returns the label learned, or None when no held question offers it"""
+    rows = [r.split("\t") for r in lines("work/pending.tsv")]
+    hit = [f for f in rows if f[4:5] == [text] and (name is None or name in f[3].split("|"))]
+    if not hit:
+        return None
+    name = name or hit[0][0]
+    same = lambda f: f[4:5] == [text] and f[3] == hit[0][3]
+    vec = hit[0][5] if len(hit[0]) > 5 and hit[0][5] else None
+    open("work/q/text.txt", "w", encoding="utf-8").write(text + "\n")
+    record_both(name, vec or ZERO_VEC)
+    kept = ["\t".join(f) for f in rows if not same(f)]
+    open("work/pending.tsv", "w", encoding="utf-8").write("".join(x + "\n" for x in kept))
+    return name
 
 
 def resolve(args):

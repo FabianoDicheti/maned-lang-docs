@@ -10,7 +10,13 @@ This page is that correspondence, what it buys you, and — because the docs her
 try to be honest about it — exactly which of the bird names are implemented,
 which are reserved, and which one can never work.
 
-Every code block below was run to produce the output beside it.
+Every code block below was run to produce the output beside it, with
+`maned-run` 0.4.3. Each `mnd` block is a complete program unless it says
+otherwise: save it under the file name given above it and run
+`maned-run FILE`. The three `mnd::` lines every program opens with are the
+quantization preamble, explained under
+[Running the examples](linear-algebra.html#running-the-examples); everything on
+this page uses plain integers (`quantres=0`).
 
 ## Postfix *is* combinatory logic
 
@@ -48,7 +54,43 @@ right:
 | `rot` | `a b c` → `b c a` | `-97` (c − a) |
 | `-rot` | `a b c` → `c a b` | `80` (a − b) |
 
-Without any of them, `a b elemwise_sub` is `80` — plain `a − b`.
+Without any of them, `a b elemwise_sub` is `80` — plain `a − b`. The table,
+run (`stackops.mnd`):
+
+```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
+in::a = 100;
+in::b = 20;
+in::c = 3;
+
+calc::lambda_flow stack(a, b, c) {
+    a b elemwise_sub          plain =
+    a b swap elemwise_sub     swapped =
+    a b over elemwise_sub     overed =
+    a b c rot elemwise_sub    rotated =
+    a b c -rot elemwise_sub   rotated_back =
+} return plain, swapped, overed, rotated, rotated_back;
+```
+
+```text
+$ maned-run stackops.mnd
+warning [12:5] 1 operand(s) are pushed and never consumed by an op or assignment (only the top of the stack becomes the value)
+warning [13:5] 1 operand(s) are pushed and never consumed by an op or assignment (only the top of the stack becomes the value)
+warning [14:5] 1 operand(s) are pushed and never consumed by an op or assignment (only the top of the stack becomes the value)
+flow 'stack' outputs:
+plain : scalar = 80
+swapped : scalar = -80
+overed : scalar = -80
+rotated : scalar = -97
+rotated_back : scalar = 80
+```
+
+The three warnings are the point of the table, not noise: `over`, `rot` and
+`-rot` leave three values where the subtraction consumes two, and the one left
+underneath is discarded. Only the top of the stack is bound.
 
 Stack operations parse into dedicated AST nodes, so they cost nothing at run
 time. Use them where they clarify data reuse and **prefer a named binding when
@@ -57,9 +99,13 @@ say "this same value, twice", not to win at Tetris.
 
 ## The birds at work
 
-Every one of these lines runs, and each is a bird:
+Every one of these lines runs, and each is a bird. `birds.mnd`:
 
 ```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
 in::x = [[10,20],[30,40]];
 in::y = [[99, 1],[ 7,77]];
 
@@ -82,15 +128,22 @@ calc::lambda_flow birds(x, y) {
 ```
 
 ```text
-same                       : [2x2] = [10, 20, 30, 40]
-kestrel_keeps_x            : [2x2] = [10, 20, 30, 40]
-kite_keeps_y               : [2x2] = [99, 1, 7, 77]
-warbler_doubles            : [2x2] = [20, 40, 60, 80]
-warbler_squares            : [2x2] = [700, 1000, 1500, 2200]
-cardinal_before            : [2x2] = [-89, 19, 23, -37]
-cardinal_after             : [2x2] = [89, -19, -23, 37]
+$ maned-run birds.mnd
+flow 'birds' outputs:
+same : [2x2] = [10, 20, 30, 40]
+kestrel_keeps_x : [2x2] = [10, 20, 30, 40]
+kite_keeps_y : [2x2] = [99, 1, 7, 77]
+warbler_doubles : [2x2] = [20, 40, 60, 80]
+warbler_squares : [2x2] = [700, 1000, 1500, 2200]
+cardinal_before : [2x2] = [-89, 19, 23, -37]
+cardinal_after : [2x2] = [89, -19, -23, 37]
 bluebird_relu_of_transpose : [2x2] = [10, 30, 20, 40]
 ```
+
+![Terminal: maned-run birds.mnd prints eight 2x2 outputs: same and kestrel_keeps_x equal x, kite_keeps_y equals y, warbler_doubles is 2x, warbler_squares is x times x, cardinal_before and cardinal_after are negatives of each other, bluebird_relu_of_transpose is the transpose of x](assets/img/screens/lambda-calculus/birds.png "Seven birds, written as stack operations, in one flow.")
+
+Values are printed flat in row-major order: `[10, 30, 20, 40]` is the matrix
+`[[10, 30], [20, 40]]`, the transpose of `x`.
 
 `cardinal_before` and `cardinal_after` are negatives of each other, which is
 the cardinal doing its one job. `warbler_squares` is `x · x` from a single
@@ -109,7 +162,16 @@ a **0/1 mask** instead, and the choice becomes branch-free arithmetic:
 select(c, x, y)  =  c*x + (1−c)*y        # c is 1 (K) or 0 (KI)
 ```
 
+`choose.mnd`:
+
 ```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
+in::x = [[10,20],[30,40]];
+in::y = [[99, 1],[ 7,77]];
+
 calc::lambda_flow choose(x, y) {
     x y > c =                                  # 1 where x > y, else 0
 
@@ -125,24 +187,41 @@ calc::lambda_flow choose(x, y) {
 ```
 
 ```text
-c              : [2x2] = [0, 1, 1, 0]
-selected       : [2x2] = [99, 20, 30, 77]      # elementwise max
-selected_other : [2x2] = [10, 1, 7, 40]        # elementwise min
+$ maned-run choose.mnd
+flow 'choose' outputs:
+c : [2x2] = [0, 1, 1, 0]
+selected : [2x2] = [99, 20, 30, 77]
+selected_other : [2x2] = [10, 1, 7, 40]
 ```
+
+`selected` is the elementwise max of `x` and `y`, `selected_other` the
+elementwise min.
 
 **Swapping K and KI swaps the branches** — that is the whole content of the
 second block, and it turns max into min without touching the predicate.
 
-Predicates compose the way you would expect, because `and` is elementwise:
+Predicates compose the way you would expect, because `and` is elementwise.
+`predicates.mnd`:
 
 ```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
+in::x = [[10,20],[30,40]];
+in::y = [[99, 1],[ 7,77]];
+
+calc::lambda_flow predicates(x, y) {
     x y >  c =
     x 15 > big =
     c big and both =                 # (x > y) AND (x > 15)
+} return big, both;
 ```
 
 ```text
-big  : [2x2] = [0, 1, 1, 1]
+$ maned-run predicates.mnd
+flow 'predicates' outputs:
+big : [2x2] = [0, 1, 1, 1]
 both : [2x2] = [0, 1, 1, 0]
 ```
 
@@ -152,12 +231,69 @@ comparison, logic, elementwise multiply and add — has a worker opcode, so a
 conditional written this way routes. A conditional written with control flow
 would not, because there is no control flow to route.
 
+One catch before you add `@device`: the two programs above use **scalar
+literals** — the `1` in `1 c sub` and the `15` in `x 15 >`. Locally a scalar
+broadcasts against a tensor; on a worker a constant is a rank-1 `[1]` and does
+not, so the routed job is refused. Routed to the Bark VM (`host = "local"`, a
+worker executor `maned-run` starts on your own machine), `choose.mnd` with
+`@device(vm)` added fails with:
+
+```text
+error: flow 'choose': input tensor shapes are inconsistent with the flow (SHAPE_MISMATCH): check the --in dimensions against the flow parameters [worker: tensor dims inconsistent with IR]
+```
+
+The fix is to pass the constants as full-shape inputs. `choose_routed.mnd`:
+
+```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
+device::vm { host = "local"; }      # the Bark VM: a real worker executor, no network
+
+in::x    = [[10,20],[30,40]];
+in::y    = [[99, 1],[ 7,77]];
+in::one  = [[1,1],[1,1]];           # the constant 1, at full shape
+in::t15  = [[15,15],[15,15]];       # the threshold 15, at full shape
+
+calc::lambda_flow choose(x, y, one, t15) @device(vm) {
+    x y > c =
+    one c sub not_c =                          # full-shape: routes
+    c x elemwise_mul     k_branch =
+    not_c y elemwise_mul ki_branch =
+    k_branch ki_branch elemwise_add selected =
+    x t15 > big =
+    c big and both =
+} return selected, both;
+```
+
+```text
+$ maned-run choose_routed.mnd --verify
+flow 'choose' outputs:
+selected : [2x2] = [99, 20, 30, 77]
+both : [2x2] = [0, 1, 1, 0]
+verify: PASS (compared local interpreter vs routed targets)
+```
+
+`--verify` runs the flow on the worker *and* on the local interpreter and
+compares every output exactly; `PASS` means the routed answer is the local one,
+bit for bit.
+
+![Terminal: a choose flow with the scalar literal 1 routed to the Bark VM fails with SHAPE_MISMATCH; then cat choose_routed.mnd shows the version with full-shape inputs one and t15, and maned-run choose_routed.mnd --verify prints selected [99, 20, 30, 77], both [0, 1, 1, 0] and verify: PASS](assets/img/screens/lambda-calculus/routed-select.png "Branch-free selection routed to a worker: refused with a scalar literal, bit-identical to the local run with full-shape constants.")
+
 ## The lambda you actually write
 
 `calc::lambda_flow` is the named function, and it is the abstraction the
 language kept:
 
 ```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
+in::x = [[10,20],[30,40]];
+in::y = [[99, 1],[ 7,77]];
+
 calc::lambda_flow helper(a, b) {
     a b elemwise_add s =
 } return s;
@@ -166,6 +302,19 @@ calc::lambda_flow top(x, y) {
     x y helper r =           # operands first, then the name — like any op
 } return r;
 ```
+
+```text
+$ maned-run helper.mnd
+flow 'top' outputs:
+r : [2x2] = [109, 21, 37, 117]
+$ maned-run helper.mnd --flow helper --in a=1 --in b=2
+flow 'helper' outputs:
+s : scalar = 3
+```
+
+Only `top` runs by default; `helper` is called, so it is inlined into `top`
+instead of being scheduled on its own. `--flow helper` runs it directly, with
+its parameters supplied by `--in`.
 
 Arity is the callee's parameter count, and definition order does not matter —
 the flow table is pre-scanned. Three properties worth knowing:
@@ -182,7 +331,13 @@ direct self-call is allowed with `@unroll(n)`: bounded macro expansion, exactly
 positionally (`returns[i] = args[i]`). So you put the recursion state in the
 returned positions:
 
+`unroll.mnd`:
+
 ```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
 in::W = [[1,1],[0,1]];    # a shear: W^n has n in the corner
 in::h = [[0],[1]];
 
@@ -198,9 +353,13 @@ calc::lambda_flow top(h, W) {
 ```
 
 ```text
-p : [2x1] = [5, 1]          # @unroll(5)
-p : [2x1] = [3, 1]          # the same program at @unroll(3)
+$ maned-run unroll.mnd
+flow 'top' outputs:
+p : [2x1] = [5, 1]
 ```
+
+Change `@unroll(5)` to `@unroll(3)` and the same program prints
+`p : [2x1] = [3, 1]`.
 
 The unroll count is *visible in the answer*: `W⁵·h` puts a 5 in the first
 component, `W³·h` a 3. The compiler warns if a returned position threads a
@@ -226,30 +385,48 @@ specification gave both an arrow form `x => body` and a block form
 `lambda x => ... end`. The grammar claimed them; the evaluator never
 implemented them, so a program using one *silently degraded*. Rather than leave
 a specified-but-dead construct in place, both were retracted and the parser now
-refuses them:
+refuses them. `retracted.mnd`:
+
+```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
+in::x = [[10,20],[30,40]];
+
+calc::lambda_flow f(x) {
+    x => x x add y =
+} return y;
+```
 
 ```text
-parse error [6:7] lambda expressions (x => body / lambda ... end) are
-retracted - the evaluator never implemented them; define a
-calc::lambda_flow or use the combinator ops (identity/kestrel/kite/compose)
+$ maned-run retracted.mnd
+parse error [8:7] lambda expressions (x => body / lambda ... end) are retracted - the evaluator never implemented them; define a calc::lambda_flow or use the combinator ops (identity/kestrel/kite/compose)
+parse error [9:3] flow 'f' returns unknown identifier 'y'; did you mean op 'eye' or op 'lu'?
 ```
+
+`[8:7]` is line 8, column 7 — the `=>`. The second error follows from the
+first: the refused statement never binds `y`. `maned-lint retracted.mnd` reports
+the same line with its number, `error[E017]`. And do not take the message's
+advice about "the combinator ops" literally: as the next paragraph shows, none
+of the four is callable from a program; the postfix spellings are.
 
 `lambda` and `end` stay reserved words. The names are held so the grammar
 cannot drift back into claiming them.
 
 **Four birds exist as λ-terms.** `identity`, `kestrel`, `kite` and `compose`
 are implemented in the lambda evaluator — but that evaluator is not engaged
-from a flow body, and the parser says so rather than pretending:
+from a program, and the parser says so rather than pretending. Outside a flow,
+`in::k = 3 4 kestrel;` gives:
 
 ```text
-parse error [5:3] combinator 'kestrel' is not reachable from this context;
-it is implemented as a λ-term only
+parse error [5:13] combinator 'kestrel' is not reachable from this context; it is implemented as a λ-term only
 ```
 
+Inside a flow body, `x y kestrel k =` gives:
+
 ```text
-parse error [6:7] combinator 'kestrel' in a flow body is not executable yet
-(lambda expressions are not accepted inside a flow body). Use the postfix
-stack-op spelling instead.
+parse error [9:9] combinator 'kestrel' in a flow body is not executable yet (lambda expressions are not accepted inside a flow body). Use the postfix stack-op spelling instead.
 ```
 
 That last sentence is the point of this whole page: **the postfix spelling is
@@ -260,7 +437,17 @@ program.
 `bluebird`, `starling`, `thrush`, `warbler`, `owl`, `bluebird_prime`,
 `blackbird`, `psi`, `phoenix`, `vireo`. They are held by the grammar for a
 named-combinator runtime, and using one is a parse error, not a silent
-no-op.
+no-op. Outside a flow, `in::k = 3 warbler;`:
+
+```text
+parse error [5:11] combinator 'warbler' is reserved but has no implementation (only identity, kestrel, kite and compose exist as λ-terms)
+```
+
+Inside a flow body every bird name, implemented or reserved, draws the same
+"not executable yet … use the postfix stack-op spelling" error shown above for
+`kestrel`.
+
+![Terminal: maned-run retracted.mnd refuses x => body as a retracted lambda expression; maned-lint retracted.mnd reports it as error E017; maned-run kestrel_top.mnd says kestrel is not reachable from this context; maned-run kestrel_flow.mnd says kestrel in a flow body is not executable yet; maned-run warbler_top.mnd says warbler is reserved but has no implementation](assets/img/screens/lambda-calculus/refusals.png "Every refusal on this page, from real runs: the retracted lambda form, an implemented bird out of reach, and a reserved bird.")
 
 **And `ycombinator` cannot simply be implemented.** Under a strict evaluator a
 fixpoint combinator diverges — it would need call-by-name or a fuel-bounded

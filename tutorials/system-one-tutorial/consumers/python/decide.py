@@ -214,6 +214,32 @@ def commit(name, text):
     lookup = mnd.load("01_lookup.mnd")
 
 
+def pending():
+    """the held answers (work/pending.tsv) as dicts, for a UI: teacher, margin, candidates, text"""
+    out = []
+    for r in lines("work/pending.tsv"):
+        f = r.split("\t")
+        if len(f) >= 4:
+            out.append({"teacher": f[0], "margin": int(f[1]), "candidates": f[2].split("|"), "text": f[3]})
+    return out
+
+
+def resolve_text(text, name=None):
+    """learn one held answer by its text (name None = the teacher's label) and drop the rows
+    asking that same question; the same text held under other candidates stays queued.
+    Returns the label learned, or None when no held question offers it"""
+    rows = [r.split("\t") for r in lines("work/pending.tsv")]
+    hit = [f for f in rows if f[3:4] == [text] and (name is None or name in f[2].split("|"))]
+    if not hit:
+        return None
+    name = name or hit[0][0]
+    same = lambda f: f[3:4] == [text] and f[2] == hit[0][2]
+    commit(name, text)
+    kept = ["\t".join(f) for f in rows if not same(f)]
+    open("work/pending.tsv", "w", encoding="utf-8").write("".join(x + "\n" for x in kept))
+    return name
+
+
 def resolve(args):
     """learn the held answers. `--resolve` confirms each one; `--resolve accept` takes the
     teacher's label for every row without asking. A corrected label, or `s` to skip, is read

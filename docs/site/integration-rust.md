@@ -12,21 +12,83 @@ For the contract all three bindings share, start at the
 
 Unlike the Python wheel and the Kotlin classifier jar, the Rust crate does
 not bundle the engine — it **links** `libmaned_c` at build time, the way a
--sys crate should. Download `maned-capi-0.4.0-<target>.tar.gz` from the
-[releases page](https://github.com/FabianoDicheti/maned/releases), unpack
-it, and either copy its `lib/` and `include/` into a standard prefix
-(`/usr/local`) or remember its path for the build step. Targets published:
-macOS (universal), Linux x86-64, Linux arm64.
+-sys crate should. The library ships as `maned-capi-0.4.3-<target>.tar.gz`
+on the [releases page](https://github.com/FabianoDicheti/maned/releases),
+where `<target>` is `universal-apple-darwin` (macOS),
+`x86_64-unknown-linux-gnu` or `aarch64-unknown-linux-gnu`. On a Mac,
+from the directory that will hold your project:
 
-`build.rs` resolves the library through `MANED_LIB_DIR` →
-`pkg-config` → the standard prefixes, and when it cannot, it refuses with
+```sh
+curl -fsSLO https://github.com/FabianoDicheti/maned/releases/download/v0.4.3/maned-capi-0.4.3-universal-apple-darwin.tar.gz
+curl -fsSLO https://github.com/FabianoDicheti/maned/releases/download/v0.4.3/SHA256SUMS
+shasum -a 256 -c SHA256SUMS --ignore-missing    # Linux: sha256sum -c SHA256SUMS --ignore-missing
+tar -xzf maned-capi-0.4.3-universal-apple-darwin.tar.gz
+
+export MANED_LIB_DIR="$PWD/maned-capi-0.4.3-universal-apple-darwin/lib"
+export MANED_INCLUDE_DIR="$PWD/maned-capi-0.4.3-universal-apple-darwin/include"
+```
+
+On Linux, swap `universal-apple-darwin` for your target in every line. The
+tarball holds `lib/libmaned_c.dylib` (`.so` on Linux), `include/maned_c.h`
+and a `maned_c.pc` for pkg-config. Keep the two `export` lines in the shell
+you build from — or in your shell profile — because every `cargo` command
+below reads them.
+
+![A terminal: curl downloading maned-capi-0.4.3-universal-apple-darwin.tar.gz and SHA256SUMS from the v0.4.3 release, shasum -a 256 -c reporting the tarball OK, tar -xzf, ls showing include/maned_c.h and lib/libmaned_c.dylib, then the two export lines for MANED_LIB_DIR and MANED_INCLUDE_DIR](assets/img/screens/integration-rust/engine-library.png "Fetching, verifying and unpacking the engine library on macOS.")
+
+`maned-sys`'s build script resolves the library through `MANED_LIB_DIR` →
+`pkg-config` → the standard prefixes (`/usr/local/lib`,
+`/opt/homebrew/lib`, `~/.local/lib`), and when it cannot, it refuses with
 **every searched path named** — no silent miss.
+
+This page was run end to end with `maned` 0.4.1 from crates.io, the 0.4.3
+engine library and Rust 1.87 on macOS. The crate needs Rust 1.77 or newer;
+`cargo new` on Rust 1.85 or newer writes `edition = "2024"`, which is what
+the files below assume.
+
+Only section 7 (routing to a Bark worker) needs anything else: the
+[maned toolchain](install.html), which puts `bark-vm` on your `PATH`.
 
 ## 2. A project, from zero
 
 ```sh
 cargo new scoring && cd scoring
 cargo add maned serde_json
+```
+
+Every file on this page goes in this project, and every `cargo` command
+runs from its top directory. When you are done it holds:
+
+```text
+scoring/
+├── Cargo.toml   build.rs
+├── scoring.mnd   pipeline.mnd   decimal.mnd   routed.mnd   data.csv
+└── src/
+    ├── main.rs        section 3
+    └── bin/
+        ├── errors.rs      section 4
+        ├── files.rs       section 5
+        ├── decimals.rs    section 6
+        └── routed.rs      section 7
+```
+
+The crate links the library, but the program also has to *find* it when it
+starts. On macOS the library's install name is `@rpath/libmaned_c.dylib`,
+and the rpath that `maned-sys` sets up does not reach your binary: link
+search paths propagate through the dependency graph, rpath link arguments
+do not. Without help, `cargo run` builds and then dies at startup with
+`dyld[…]: Library not loaded: @rpath/libmaned_c.dylib`. Your own crate's
+`build.rs` fixes it — save this as `build.rs`, next to `Cargo.toml`:
+
+```rust
+// Embed the engine library's directory in this binary's rpath, so it
+// starts without DYLD_LIBRARY_PATH / LD_LIBRARY_PATH.
+fn main() {
+    println!("cargo:rerun-if-env-changed=MANED_LIB_DIR");
+    if let Ok(dir) = std::env::var("MANED_LIB_DIR") {
+        println!("cargo:rustc-link-arg=-Wl,-rpath,{dir}");
+    }
+}
 ```
 
 Save the script every page in this section shares as `scoring.mnd`, in the
@@ -61,14 +123,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-With the tarball in a standard prefix, plain `cargo run` works; with a
-custom location, name it:
+With `MANED_LIB_DIR` and `MANED_INCLUDE_DIR` exported as in section 1:
 
 ```text
-$ MANED_LIB_DIR=/path/to/capi/lib MANED_INCLUDE_DIR=/path/to/capi/include cargo run
+$ cargo run -q
 y = shape [2, 2], data [2, 4, 0, 2]
-engine 0.4.0
+engine 0.4.3
 ```
+
+`engine` is the version of the `libmaned_c` the binary loaded — the
+tarball's, not the crate's.
+
+![A terminal: cargo new scoring, cd scoring, cargo add maned serde_json adding maned v0.4.1 and serde_json, then cargo run compiling the dependencies, maned v0.4.1, maned-sys v0.4.1 and scoring, and printing y = shape 2, 2, data 2, 4, 0, 2 and engine 0.4.3](assets/img/screens/integration-rust/first-run.png "A real run of sections 2 and 3: the crate from crates.io, linked against the 0.4.3 engine library.")
 
 `load` parses and validates the script once; `run` sends one payload
 through it and returns the same document `maned-serve`'s HTTP API would,
@@ -81,14 +147,40 @@ The payload is `serde_json` JSON: one key per `in::` you want to override,
 tensors as nested arrays of integers. Inputs you omit keep their script
 defaults — `w` above. A key that names no input is refused with the
 message the HTTP API answers 400 — never silently ignored. Failures come
-back as a typed `maned::Error` carrying the status and the engine's own
-message, so `?` propagates them like any other Rust error.
+back as a typed `maned::Error` — `Load`, `Input`, `Route`, `Runtime` and
+so on — carrying the status and the engine's own message, so `?`
+propagates them like any other Rust error.
+
+From here on each program is its own binary under `src/bin/`, so
+`src/main.rs` stays the section 3 program. Save as `src/bin/errors.rs`:
+
+```rust
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut script = maned::load("scoring.mnd")?;
+    let payload = serde_json::json!({"x": [[2, 0], [0, 2]], "nope": 7});
+    match script.run(&payload) {
+        Err(e @ maned::Error::Input { .. }) => println!("refused, status {:?}: {e}", e.status()),
+        Err(e) => return Err(e.into()),
+        Ok(_) => println!("unexpected: the payload was accepted"),
+    }
+    Ok(())
+}
+```
+
+```text
+$ cargo run -q --bin errors
+refused, status Some(400): input error (400): 'nope' names no request input
+```
+
+With more than one binary in the package, a bare `cargo run` asks which
+one to run; the `default-run` line in section 6's `Cargo.toml` keeps it
+pointed at `scoring`.
 
 ## 5. File routes: bytes in, file bytes back
 
 A file-sourced input — `in::data = csv("data.csv")` — can be overridden by
 name with raw bytes, and every `out::` comes back as the bytes of its
-output file. With `pipeline.mnd`:
+output file. Save as `pipeline.mnd`:
 
 ```mnd
 mnd::quantmax=100000;
@@ -107,6 +199,17 @@ calc::lambda_flow gram(data, scale) {
 out::g = csv("gram.csv");
 ```
 
+The script reads `data.csv` when it loads, so the file has to exist even
+though the program below sends its own bytes. Save as `data.csv`:
+
+```text
+1.5,2.0
+0.5,1.0
+2.5,0.0
+```
+
+`src/bin/files.rs`:
+
 ```rust
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut script = maned::load("pipeline.mnd")?;
@@ -120,10 +223,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 ```text
+$ cargo run -q --bin files
 outputs: ["g"]
 8.75,3.50
 3.50,5.00
 ```
+
+`g` is `dataᵀ·data` at two decimals: `1.5² + 0.5² + 2.5² = 8.75`.
 
 One caution that saves an afternoon: a script's *own* `csv("data.csv")`
 sources resolve against the **process working directory** — run from the
@@ -145,7 +251,24 @@ cargo add maned --features tokio
 cargo add tokio --features macros,rt-multi-thread
 ```
 
-With `decimal.mnd`:
+After those two commands, and with the `default-run` line added by hand,
+the complete `Cargo.toml` is:
+
+```toml
+[package]
+name = "scoring"
+version = "0.1.0"
+edition = "2024"
+default-run = "scoring"
+
+[dependencies]
+maned = { version = "0.4.1", features = ["tokio"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+```
+
+(`cargo add` writes the exact versions it resolved, such as
+`serde_json = "1.0.154"`; either form works.) Save as `decimal.mnd`:
 
 ```mnd
 mnd::quantmax=100000;
@@ -163,6 +286,8 @@ calc::lambda_flow avg(prices, three) {
 out::total = csv("total.csv");
 out::mean  = csv("mean.csv");
 ```
+
+`src/bin/decimals.rs`:
 
 ```rust
 use std::sync::Arc;
@@ -194,6 +319,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 ```text
+$ cargo run -q --bin decimals
 total = [55.48]  mean = [18.49]
 4 concurrent runs, byte-identical: true
 ```
@@ -208,7 +334,7 @@ inside your process — to a [Bark machine](bark-machines.html) on your
 network, or with `host = "local"` to the bundled local VM (the worker's
 real compute core, spawned as a child process). The local case needs the
 [maned toolchain](install.html) installed, which puts `bark-vm` on your
-`PATH`. With `routed.mnd`:
+`PATH`. Save as `routed.mnd`:
 
 ```mnd
 mnd::quantmax=30000;
@@ -227,6 +353,8 @@ calc::lambda_flow mm(a, b) @device(vm1) {
 out::r = csv("r.csv");
 ```
 
+`src/bin/routed.rs`:
+
 ```rust
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut script = maned::load("routed.mnd")?;
@@ -238,11 +366,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 ```text
+$ cargo run -q --bin routed
 r = shape [2, 2], data [19, 22, 43, 50]
 ```
 
 Swap `host = "local"` for a worker's address and nothing else changes —
 same code, same integers back.
+
+![A terminal running the four later binaries: cargo run -q --bin errors prints refused, status Some(400) and the input error; --bin files prints outputs "g" and the rows 8.75,3.50 and 3.50,5.00; --bin decimals prints total = 55.48 mean = 18.49 and 4 concurrent runs, byte-identical: true; --bin routed prints r = shape 2, 2, data 19, 22, 43, 50](assets/img/screens/integration-rust/examples.png "Sections 4 to 7, one binary each. The last one went through the local Bark VM.")
 
 ## 8. The API at a glance
 
@@ -259,22 +390,24 @@ same code, same integers back.
 
 ## 9. If something refuses to run
 
-- **`build.rs` cannot find the library** — set `MANED_LIB_DIR` (and
-  `MANED_INCLUDE_DIR`) to the unpacked capi tarball's `lib/` and
-  `include/`. The refusal message names every path it searched.
+- **`failed to run custom build command for maned-sys`, with
+  `libmaned_c was not found, so maned-sys cannot link`** — `MANED_LIB_DIR`
+  is not set in this shell. Export it (and `MANED_INCLUDE_DIR`) as in
+  section 1. The message lists every path it tried. Its suggested `curl`
+  line points at `github.com/maned-lang/maned` and at an
+  `aarch64-apple-darwin` asset, neither of which exists; use the URLs in
+  section 1.
 - **The binary builds, then dies at startup with
-  `Library not loaded: @rpath/...`** — link search paths propagate through
-  the dependency graph, but rpath link args do not. Either install the
-  library in a standard prefix, or add to your binary crate's own
-  `build.rs`:
-  `println!("cargo:rustc-link-arg=-Wl,-rpath,{}", std::env::var("MANED_LIB_DIR")?);`
+  `dyld[…]: Library not loaded: @rpath/libmaned_c.dylib`** — the binary has no
+  rpath to the library. Add the `build.rs` from section 2 and build again
+  with `MANED_LIB_DIR` set.
 - **A `csv(...)` source is "not found"** — see the working-directory
   caution in section 5.
 - **`cannot spawn the Bark VM ('bark-vm')`** — the routed example needs
   the [toolchain install](install.html), which provides `bark-vm` on
   `PATH`.
 
-Runnable copies of all four programs on this page ship in the repo —
+Runnable copies of the programs on this page ship in the repo —
 `cargo run --example scoring`, `--example files`,
 `--example decimals_tokio --features tokio`, `--example routed` — in
 [maned-rs/maned/examples](https://github.com/FabianoDicheti/maned-rs/tree/master/maned/examples).

@@ -29,6 +29,8 @@ calc::lambda_flow layer(x, w, bias) {
 } return result;
 ```
 
+Saved as `layer.mnd` and run:
+
 ```text
 $ maned-run layer.mnd
 flow 'layer' outputs:
@@ -54,6 +56,11 @@ That installs `maned-run`, `maned-serve` and `maned-lint`. It never uses
 
 ```sh
 maned-run --version
+```
+
+```text
+maned-run 0.4.3
+build: 734ec0b (aarch64-apple-darwin)
 ```
 
 Full details — installer options, installing by hand, checksum verification,
@@ -92,6 +99,7 @@ compares the results exactly, so the claim is checkable rather than asserted.
 | Meet the kernel — what a fleet of Bark workers buys you, and what it costs | [Kernel](kernel.html) |
 | Turn a spare x86 machine into a worker | [Set up a Bark machine](bark-machines.html) |
 | Build a System One: a decision layer that answers in a millisecond inside your Python, Kotlin or Rust app and learns from an XLM-R worker you set up from a stick | [Tutorial](tutorial.html) |
+| See what the community built — rescue maps, wine classifiers, the mockingbird — in English and Portuguese | [Community](community/index.html) |
 | Understand what happens when you hit enter | [How Maned runs your program](under-the-hood.html) |
 | Offload flows to workers, or run the Bark VM | [Remote workers](guides/remote-workers.html) |
 | Call `.mnd` from Python, Kotlin or Rust, in-process | [Integration](bindings.html) |

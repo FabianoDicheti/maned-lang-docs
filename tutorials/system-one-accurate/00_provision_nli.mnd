@@ -1,0 +1,24 @@
+# 00_provision_nli.mnd -- send the NLI model to the second worker (tensor::provision)
+#
+#   . ~/.config/maned/nli.env && maned-run 00_provision_nli.mnd      (once per NLI worker)
+#
+# The same call as 00_provision.mnd, aimed at the NLI worker and its own file:
+# mDeBERTa-v3-base-mnli-xnli as exact integers, 909 MB, fetched by
+# `WITH_WEIGHTS=1 ./00_download.sh`. The worker checks the sha256 against its
+# pin (nli/model_nli.sha256) and answers PASS, `already-provisioned`, or a
+# refusal (E036 with the worker's text) that leaves its disk untouched.
+#
+# The address and the login come from the environment (~/.config/maned/nli.env,
+# sourced once per shell), never from this file.
+mnd::quantmax = 2147483;
+mnd::quantmin = -2147483;
+mnd::quantres = 5;
+
+device::nli {
+    host = env("S1_NLI_HOST");      # the NLI worker's address, from the environment
+    port = 4780;
+    user = env("NLI_USER");
+    pass = env("NLI_PASS");
+}
+
+tensor::provision("nli", "work/mdeberta-nli.int32.dqt");

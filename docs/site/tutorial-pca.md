@@ -46,6 +46,7 @@ data always gives the same picture.
 | `features.mnd` | `maned-serve`, port 8090 | one `[128,128]` grayscale image in, its 54 numbers out |
 | `pca.mnd` | `maned-serve`, port 8091 | every image's row in; scores, loadings and variances out |
 | `web/index.html` | served by the first `maned-serve` | upload, grayscale and resize on a canvas, keep the images in IndexedDB, draw the plot |
+| `gray.mnd` | your shell | one of the stored example images out as a CSV, to try the programs without a browser |
 | `check/check.sh` | your shell | both programs on stored images, against numpy's answers |
 
 The first [part](#turning-an-image-into-54-numbers) builds the 54 numbers, the
@@ -55,8 +56,26 @@ The first [part](#turning-an-image-into-54-numbers) builds the 54 numbers, the
 
 ## Run it
 
-You need Maned 0.4.3 or newer: `maned-run --version` should say so. Then, in the
-project folder:
+You need Maned 0.4.3 or newer, which is the first release with `eigendecomp`,
+`calc::ml::pca`, `fft2d`, `log` and `maned-serve --static`. Install it and check:
+
+```sh
+curl -fsSL https://fabianodicheti.github.io/maned/install.sh | sh
+maned-run --version         # maned-run 0.4.3 or newer
+```
+
+The [install page](install.html) has the other ways and the options. Then get the
+project, either by copying each file from this page into one folder (every file is
+here in full) or from GitHub:
+
+```sh
+git clone --depth 1 --filter=blob:none --sparse https://github.com/FabianoDicheti/maned-lang-docs.git
+cd maned-lang-docs
+git sparse-checkout set tutorials/PCA-tutorial
+cd tutorials/PCA-tutorial
+```
+
+and in the project folder:
 
 ```sh
 sh serve.sh                 # then open http://localhost:8090 (exactly "localhost")
@@ -65,11 +84,24 @@ sh serve.sh                 # then open http://localhost:8090 (exactly "localhos
 Upload three or more PNG or JPEG images. Each goes through `features.mnd` as it
 arrives, and from the third on the rows go through `pca.mnd` and the plot and the PCA
 Components card appear. Your images stay in your browser; nothing is stored on a
-server.
+server. The page loads Bootstrap and Plotly from cdn.jsdelivr.net, so the browser
+needs to be online; the two Maned programs do not.
+
+The project has the same files whichever way you got it:
+
+```text
+README.md        features.mnd     pca.mnd          gray.mnd
+serve.sh         capture.sh       web/index.html
+check/check.sh   check/check_features.mnd   check/check_pca.mnd   check/check_fft.mnd
+check/expected.dqt   check/expected_pca.dqt
+```
 
 The outputs on this page come from eleven example images. They are not in the published
-project, but their 128 × 128 gray pixels are, in `check/expected.dqt`, which is what the
-check runs on.
+project, but their 128 × 128 gray pixels are, in `check/expected.dqt`: `gray.mnd`
+reads them for the command-line steps, and the check runs on them, so every command
+on this page gives the output shown under it. The screenshots of the browser use ten
+synthetic images instead, made with the commands in
+[Serving it to a page](#serving-it-to-a-page).
 
 ## Without floating point
 
@@ -263,11 +295,50 @@ numpy returns minus infinity there, which breaks every later step.
 
 ### One image, start to finish
 
-The row is the groups joined in order. Run it on the first example image:
+The row is the groups joined in order. To run it without a browser you need an image as
+`[128,128]` gray values, and the project carries eleven: `check/expected.dqt` holds the
+example images, already gray and resized. `gray.mnd` writes one of them out as a CSV:
+
+```mnd
+# ============================================================================
+# gray.mnd -- one stored example image out, as the input features.mnd takes
+# ----------------------------------------------------------------------------
+# check/expected.dqt holds the 11 example images as [128,128] gray pixels,
+# img0 to img10. This writes one of them to gray.csv: 128 lines of 128 values,
+# 0 to 255, which is what the page would send for that image.
+#
+# RUN:   cd work && maned-run ../gray.mnd > /dev/null
+#        (the dqt path is relative to the folder you run it from)
+# OTHER: sed 's/"img0"/"img7"/' ../gray.mnd > one.mnd && maned-run one.mnd
+# ============================================================================
+mnd::quantmax=2000000000;
+mnd::quantmin=-2000000000;
+mnd::quantres=0;
+
+in::stored = dqt("../check/expected.dqt", "img0");
+
+calc::lambda_flow pixels(stored) {
+    stored 1 scalar_mul gray =
+} return gray;
+
+out::gray = csv("gray.csv");
+```
+
+`maned-run` writes every `out::` file into the folder it runs in, and reads `dqt()`
+paths from there too, so work in `work/` (the project ignores it). From the project
+folder:
 
 ```sh
-maned-run features.mnd --in gray=128x128:...    # the 16384 pixel values
+mkdir -p work && cd work
+maned-run ../gray.mnd > /dev/null       # writes gray.csv: 128 lines of 128 values, 0..255
+maned-run ../features.mnd --in "gray=128x128:$(paste -sd, gray.csv)"
 ```
+
+`--in` takes a tensor as `name=ROWSxCOLS:v,v,…`, row-major, and `paste -sd,` joins the
+CSV's 128 lines into the one list of 16384 values it wants. The values go in as the
+integers they are, which at `quantres=0` is what they mean. It answers (cut at 150
+characters here, like every long captured line on this page; the screenshot shows it
+whole):
 
 ```text
 flow 'features' outputs:
@@ -275,9 +346,194 @@ row : [1x54] = [3, 3, 4, 4, 4, 5, 5, 4, 4, 5, 8, 9, 15, 19, 50, 74, 85, 79, 76, 
 out::row -> row.csv
 ```
 
-Histogram shares come first (0.003 is 0.3 % of the pixels), then the gradient (49.0 and
-94.7), the block means and spreads, the ten singular-value shares, and the two
-frequency means, 187.6 and 103.9.
+![A terminal: maned-run --version prints 0.4.3, gray.mnd writes gray.csv, whose first values are 63,65,66,68, and features.mnd answers a 1x54 row starting 3, 3, 4, 4 and ending 187627, 103936](assets/img/screens/pca/features-one.png "The first example image through features.mnd with Maned 0.4.3, from a fresh work/ folder. It takes about 45 ms.")
+
+Each value is the feature × 1000. Histogram shares come first (3 is 0.003, 0.3 % of the
+pixels), then the gradient (49.0 and 94.7), the four block means and spreads (180.5 and
+36.1 for the top block), the ten singular-value shares (0.563 for the largest), and the
+two frequency means, 187.6 and 103.9. The same row is also in `row.csv`, which the next
+part collects.
+
+### The whole program
+
+Every part above, in order, with the helper flows between them. This is the file
+`maned-serve` runs:
+
+```mnd
+# ============================================================================
+# features.mnd -- one image in, its 54-number description out
+# ----------------------------------------------------------------------------
+# The browser sends a [128,128] grayscale image; this answers a [1,54] row, in
+# this order, every value multiplied by 1000:
+#
+#     0..31   intensity histogram, 32 bins, as a share of the pixels
+#     32..33  Sobel gradient magnitude: mean, standard deviation
+#     34..41  four horizontal blocks: mean, standard deviation of each
+#     42..51  top 10 singular values / the sum of all singular values
+#     52..53  20 ln|DFT|: mean of the low bins, mean of the high bins
+#
+# There is no floating point here, only integer matrix products and the integer
+# `eigendecomp`, `fft2d` and `log`. The comments give the bound that keeps each
+# product inside int32; `maned-run --trap-overflow` checks them on real images.
+#
+# SERVE: maned-serve features.mnd --port 8090   (run from this folder)
+# ASK:   curl -X POST localhost:8090/run.json -d '{"gray": [[...128 rows...]]}'
+# ============================================================================
+mnd::quantmax=2000000000;
+mnd::quantmin=-2000000000;
+mnd::quantres=0;
+
+in::gray = csv();                           # [128,128], values 0..255
+in::kx = [[[[-1,0,1],[-2,0,2],[-1,0,1]]]];  # conv2d weight: [Cout,Cin,KH,KW]
+in::ky = [[[[-1,-2,-1],[0,0,0],[1,2,1]]]];
+
+# x / s for a one-element tensor s. Only a literal number broadcasts, so s is
+# spread over x's shape first: (x dup ==) is an all-ones tensor of that shape.
+calc::lambda_flow divt(x, s) {
+    x dup == unit =
+    unit s scalar_mul spread =
+    x spread elemwise_div q =
+} return q;
+
+# x - s for a one-element tensor s, spread the same way.
+calc::lambda_flow subt(x, s) {
+    x dup == unit =
+    unit s scalar_mul spread =
+    x spread elemwise_sub d =
+} return d;
+
+# Population standard deviation of a tensor, in the tensor's own scale.
+# tensor_mean accumulates wide; each squared cell must fit int32 by itself.
+calc::lambda_flow stdev(x, m) {
+    x m subt c =
+    c dup elemwise_mul c2 =
+    c2 tensor_mean v =
+    v sqrt s =
+} return s;
+
+# One block's [1,2]: mean, standard deviation, both x1000.
+calc::lambda_flow block_stats(b) {
+    b 1000 mul bk =                         # <= 255000
+    bk tensor_mean mk = ; mk diag mk11 =
+    b 64 mul b64 =                          # squares <= 2.7e8
+    b64 tensor_mean m64 =
+    b64 m64 stdev s64 =
+    s64 125 mul s125 = ; s125 8 div sk = ; sk diag sk11 =   # 1000/64 = 125/8
+    mk11 sk11 {axis: 1} concat st =
+} return st;
+
+calc::lambda_flow features(gray, kx, ky) {
+    # ---- histogram -----------------------------------------------------------
+    # cum[i] = pixels >= 8i, one compare of every pixel against every threshold,
+    # so a bin is cum[i] - cum[i+1].
+    gray {rows: -1, cols: 1} reshape px =
+    33 range ids = ; ids 8 mul t0 =
+    t0 {rows: 1, cols: -1} reshape t =
+    1 33 ones row33 =
+    px dup == col16k =
+    px row33 matmul pxrep =
+    col16k t matmul thrs =
+    pxrep thrs >= reached =
+    reached {axis: 0} tensor_sum cum =      # [1,33]
+    32 eye i32 =
+    1 32 zeros z32 =
+    i32 z32 {axis: 0} concat upper =
+    z32 i32 {axis: 0} concat lower =
+    upper lower elemwise_sub bins =
+    cum bins matmul counts =                # [1,32]
+    counts 1000 mul ck = ; ck 8192 add ckr = ; ckr 16384 div hist =
+
+    # ---- Sobel gradient ------------------------------------------------------
+    # Reflect-101 padding, cv2's default border: row -1 reads row 1, and row 128
+    # reads row 126. So [130,130] -> conv2d -> exactly [128,128].
+    128 eye i128 =
+    i128 {axis: 0, index: 1} slice e1 =
+    i128 {axis: 0, index: 126} slice e126 =
+    e1 {rows: 1, cols: -1} reshape first =
+    e126 {rows: 1, cols: -1} reshape last =
+    first i128 {axis: 0} concat pad0 =
+    pad0 last {axis: 0} concat pad =        # [130,128]
+    pad gray matmul padded0 =
+    pad transpose padt =
+    padded0 padt matmul padded =            # [130,130]
+    padded kx {stride: 1, padding: 0} conv2d gx3 =
+    padded ky {stride: 1, padding: 0} conv2d gy3 =
+    gx3 {axis: 0, index: 0} slice gx =
+    gy3 {axis: 0, index: 0} slice gy =
+    gx dup elemwise_mul gx2 =
+    gy dup elemwise_mul gy2 =
+    gx2 gy2 elemwise_add g2 =               # <= 2 * 1020^2 = 2.08e6
+    g2 1024 mul g2s =                       # <= 2.13e9
+    g2s sqrt mag32 =                        # scale 32, <= 46000
+    mag32 32 mul mag1k =                    # scale 1024
+    mag1k tensor_mean m1k =
+    m1k 125 mul gm0 = ; gm0 128 div gmean = ; gmean diag gmean11 =   # 1000/1024
+    m1k 32 div m32 =
+    mag32 m32 stdev s32 =
+    s32 125 mul gs0 = ; gs0 4 div gstd = ; gstd diag gstd11 =        # 1000/32
+
+    # ---- four horizontal blocks ----------------------------------------------
+    gray {axis: 0, sections: 4, index: 0} split b0 =
+    gray {axis: 0, sections: 4, index: 1} split b1 =
+    gray {axis: 0, sections: 4, index: 2} split b2 =
+    gray {axis: 0, sections: 4, index: 3} split b3 =
+    b0 block_stats st0 =
+    b1 block_stats st1 =
+    b2 block_stats st2 =
+    b3 block_stats st3 =
+
+    # ---- singular values -----------------------------------------------------
+    # sigma_k = sqrt(eigenvalue k of A^T A). Having all 128 is what allows the
+    # normalization used here, the sum of every singular value.
+    gray transpose grayt =
+    grayt gray matmul ata =                 # <= 128 * 65025 = 8.3e6
+    ata eigendecomp eigs =                  # [128,1], largest first, <= 1.07e9
+    eigs {lo: 0, hi: 2000000000} clip eigp = # a rounded zero can land just below it
+    eigp sqrt sigma =
+    sigma tensor_sum sigma_sum =            # <= 128 * 32640
+    10 eye i10 = ; 10 118 zeros z118 =
+    i10 z118 {axis: 1} concat top10 =
+    top10 sigma matmul sv0 =                # [10,1]
+    sv0 1000 mul svk =
+    svk sigma_sum divt svq =
+    svq transpose svs =                     # [1,10]
+
+    # ---- frequency -----------------------------------------------------------
+    # 20 ln|X| * 1000. Reading |X| at scale 256 keeps the digits of the small bins,
+    # where the logarithm moves fastest, and 20000 ln 256 = 110904 takes it back
+    # out. A bin of exactly 0 has no log, so it reads as the smallest step, 1/256.
+    gray {part: 2, scale: 256} fft2d mag =  # <= 256 * 128^2 * 255 = 1.07e9
+    mag {lo: 1, hi: 2000000000} clip magp =
+    magp {scale: 20000} log ln256 =         # <= 20000 ln 1.07e9 = 416000
+    ln256 110904 sub lnv =
+
+    # fft2d leaves DC at [0,0], so numpy's fftshift is two index ranges. The
+    # central 20 bins, for low, wrap around: 118..127 then 0..9. Its four 10x10
+    # corners, for high, meet at the middle: 54..73.
+    z118 i10 {axis: 1} concat bottom10 =
+    top10 bottom10 {axis: 0} concat lowsel = # [20,128]
+    20 54 zeros z54 = ; 20 eye i20 =
+    z54 i20 {axis: 1} concat mid0 =
+    mid0 z54 {axis: 1} concat highsel =     # [20,128]
+    lowsel lnv matmul low0 = ; lowsel transpose lowt = ; low0 lowt matmul lowb =
+    highsel lnv matmul high0 = ; highsel transpose hight = ; high0 hight matmul highb =
+    lowb tensor_mean lowm = ; lowm diag low =
+    highb tensor_mean highm = ; highm diag high =
+
+    # ---- the row, in order ----------------------------------------------------
+    hist gmean11 {axis: 1} concat f1 =
+    f1 gstd11 {axis: 1} concat f2 =
+    f2 st0 {axis: 1} concat f3 =
+    f3 st1 {axis: 1} concat f4 =
+    f4 st2 {axis: 1} concat f5 =
+    f5 st3 {axis: 1} concat f6 =
+    f6 svs {axis: 1} concat f7 =
+    f7 low {axis: 1} concat f8 =
+    f8 high {axis: 1} concat row =
+} return row;
+
+out::row = csv("row.csv");
+```
 
 ## The principal components
 
@@ -329,7 +585,25 @@ tens of thousands.
 
 ### What comes out
 
-On the eleven example images:
+PCA needs every image's row, so first run `features.mnd` on all eleven stored images,
+still in `work/`. `gray.mnd` reads `img0`; a copy with the name changed reads each
+of the others:
+
+```sh
+: > rows.csv
+for i in 0 1 2 3 4 5 6 7 8 9 10; do
+  sed "s/\"img0\"/\"img$i\"/" ../gray.mnd > one.mnd
+  maned-run one.mnd > /dev/null
+  maned-run ../features.mnd --in "gray=128x128:$(paste -sd, gray.csv)" > /dev/null
+  cat row.csv >> rows.csv
+done
+maned-run ../pca.mnd --in "x=11x54:$(paste -sd, rows.csv)"
+```
+
+The loop takes about a second. `rows.csv` holds the features as integers × 1000, and
+`--in` passes integers through unscaled, so at `quantres=3` they are already the
+decimals `pca.mnd` expects: 3 arrives as 0.003. The PCA itself takes a few
+milliseconds:
 
 ```text
 flow 'fit' outputs:
@@ -345,6 +619,11 @@ out::variance -> variance.csv
 out::explained -> explained.csv
 out::total -> total.csv
 ```
+
+Lines over 150 characters are cut here and end in `…`; the full values are in the CSV
+files it names, which hold them as decimals:
+
+![A terminal: rows.csv has 11 lines, pca.mnd prints the model, scores, loadings, variance 21573975, 1139338, 625539, explained 91422, 4828, 2651 and total 23598240, then cat explained.csv prints 91.422, 4.828 and 2.651](assets/img/screens/pca/pca-run.png "PCA on the eleven rows. The terminal prints raw integers at three decimals; the CSV files hold the same values as decimals.")
 
 Read it at three decimals:
 
@@ -442,31 +721,51 @@ wait
 - **`--workers 8`**, because a browser keeps connections open and each one holds a
   worker.
 
+`serve.sh` stays in the foreground, so give it its own terminal; Ctrl-C stops both
+servers. It finds `maned-serve` in `$MANED_SERVE` if you set it, and on your `PATH`
+otherwise. Each server prints its routes, then one line per request:
+
+![A terminal running sh serve.sh: pca.mnd on 127.0.0.1:8091 with inputs x and five outputs, features.mnd on 127.0.0.1:8090 with input gray, then the browser's requests: GET / 200, GET /examples/duck.jpeg 404, POST /run.json 200, OPTIONS /run.json 204](assets/img/screens/pca/serve.png "serve.sh starting both servers, then the first requests from a browser. The 404 on examples/ is the page checking for the example images, which the published project does not have; the OPTIONS request is the browser asking the PCA server for CORS permission.")
+
+`GET /health` on either port describes the program it serves: its inputs, outputs and
+how many requests it has answered.
+
 ### The two requests
 
-The page sends each image as its 16384 gray values:
+The page sends each image as its 16384 gray values, a JSON array of 128 rows. From a
+second terminal, in `work/` with the files of the earlier parts, the same request for
+the first example image is:
 
 ```sh
-curl -s localhost:8090/run.json -d '{"gray": [[...], ... 128 rows ...]}'
+maned-run ../gray.mnd > /dev/null       # gray.csv is the first image again
+printf '{"gray": [%s]}' "$(sed 's/.*/[&]/' gray.csv | paste -sd, -)" > gray.json
+curl -s localhost:8090/run.json -d @gray.json
 ```
 
 ```text
 {"outputs":{"row":[[3,3,4,4,4,5,5,4,4,5,8,9,15,19,50,74,85,79,76,69,42,45,68,78,78,86,75,2,0,0,0,0,49002,94718,180503,36062,173963,41703,139779,39875, …
 ```
 
-Then every stored row, divided by 1000 so it reads as decimals, goes to the PCA server in
-one request:
+The same row as `maned-run` gave. Then every stored row, divided by 1000 so it reads as
+decimals, goes to the PCA server in one request, `{"x": [[…54 values…], …one row per
+image…]}`. From the eleven rows in `rows.csv`:
 
 ```sh
-curl -s localhost:8091/run.json -d '{"x": [[0.003, 0.003, ...], ... one row per image ...]}'
+LC_ALL=C awk -F, '{ printf "%s[", (NR > 1 ? "," : "{\"x\": ["); for (k = 1; k <= NF; k++) printf "%.3f%s", $k / 1000, (k < NF ? "," : "]") } END { print "]}" }' rows.csv > x.json
+curl -s localhost:8091/run.json -d @x.json
 ```
+
+`LC_ALL=C` matters: under a locale with a decimal comma, `awk` would write `0,003` and
+break the JSON. The answer, cut at 150 characters:
 
 ```text
 {"outputs":{"scores":[[-53.694,-78.804,-4.568],[78.235,-24.044,22.475],[27.389,-10.998,13.529],[32.600,41.990,41.572],[27.318,-13.321,35.356],[-273.71 …
 ```
 
-Inputs and outputs are decoded at the program's `quantres`, so the page reads `-53.694`
-where the program computed `-53694`.
+![A terminal: the gray.json and x.json request bodies are built from the CSV files, the features server answers the same 54-value row, and the PCA server answers scores starting -53.694, -78.804, -4.568](assets/img/screens/pca/http.png "Both services called with curl, as the page calls them. The answers match the maned-run outputs of the earlier parts.")
+
+JSON inputs and outputs are decoded at the program's `quantres`, so the page sends
+`0.003` where `--in` sent 3, and reads `-53.694` where the program computed `-53694`.
 
 ### The browser's half
 
@@ -554,6 +853,53 @@ The plot is Plotly's 3D scatter of the scores. The PCA Components card below it 
 the explained variance, every image's coordinates, and the largest loadings of each
 component, with the feature names.
 
+### Using it
+
+Open [localhost:8090](http://localhost:8090) with `serve.sh` running, choose an image
+and press **Upload**. The page grays and resizes it, sends it to `features.mnd`, stores
+the answer and selects the image: the Processing card shows the original, the first 20
+of its 16384 gray values (**Flatten Vector**), its 54 features as decimals (**Feature
+Vector**) and the 128 × 128 gray copy the program saw (**Processed Image**). An upload
+takes about 0.1 s, and about 0.8 s from the third on, when the PCA and the plot are
+redone as well. The thumbnails in **Processed Images** select an image, their × deletes
+it, and **Save Label** attaches a label that the plot can show instead of the file name.
+
+The screenshots below use ten synthetic images rather than the examples, made with
+ImageMagick 7 (`brew install imagemagick` or your package manager), so anyone can
+reproduce them. The noise and plasma images depend on ImageMagick's random generator,
+so another version may draw them slightly differently:
+
+```sh
+mkdir -p synth && cd synth
+magick -size 256x256 gradient:white-gray20 gradient-a.png
+magick -size 256x256 gradient:gray80-black -rotate 90 gradient-b.png
+magick -size 256x256 radial-gradient:white-gray30 radial.png
+magick -size 256x256 pattern:checkerboard -colorspace gray checker.png
+magick -size 256x256 xc:gray50 -seed 7 +noise Random -colorspace gray noise-a.png
+magick -size 256x256 xc:gray20 -seed 11 +noise Gaussian -colorspace gray noise-b.png
+magick -seed 3 -size 256x256 plasma:gray10-gray60 -colorspace gray plasma-a.png
+magick -seed 5 -size 256x256 plasma:gray40-gray90 -colorspace gray plasma-b.png
+magick -size 256x256 xc:black -fill white -draw "circle 128,128 128,40" disc.png
+magick -size 256x256 xc:white -stroke black -strokewidth 6 -draw "line 0,0 255,255" -draw "line 0,255 255,0" cross.png
+```
+
+Uploaded in that order, the last one stays selected:
+
+![The Processing card for cross.png, a white image with a black X: the preview, the label field, the Extract Features and Delete Image buttons, the first 20 gray values 0, 0, 50, 241, 255, the 54 features starting 0.046, and the 128 by 128 gray copy](assets/img/screens/pca/ui-processing.png "The Processing card after uploading cross.png, one of the ten synthetic images. Its feature vector is what features.mnd answered, divided by 1000.")
+
+With ten images the plot places each one by its three scores, and each axis says how
+much of the variance its component explains. Drag to rotate it, scroll to zoom:
+
+![The 3D plot of the ten synthetic images: PC1 49.6 %, PC2 28.2 %, PC3 11.5 %; the two gradients sit together at one end of PC1, the noise and plasma images at the other, cross.png far out on PC2 and disc.png far out on PC3](assets/img/screens/pca/ui-plot.png "The ten synthetic images in the 3D plot. The two gradients share a corner, the noisy and cloudy textures cluster, and the cross and the disc each get a component of their own.")
+
+The PCA Components card holds the same numbers as `pca.mnd`'s outputs, rounded for
+reading. On images this different from each other, three components keep 89 % of the
+variance, against 98.9 % on the example photographs, and PC1 is no longer brightness:
+its largest loadings are the two frequency means, which separate smooth images from
+busy ones.
+
+![The PCA Components card for the ten synthetic images: PC1 49.58 %, PC2 28.19 %, PC3 11.54 %, cumulative 89.31 %, total variance 49848.57; every image's three coordinates; and the six largest loadings of each component, led by freq_low 0.683 for PC1, gradient_std 0.630 for PC2 and block4_mean 0.574 for PC3](assets/img/screens/pca/ui-components.png "The PCA Components card for the synthetic images. All 54 loadings open below the largest six.")
+
 ### Limits
 
 - **At least three images,** because there are three components. With exactly three,
@@ -562,13 +908,1019 @@ component, with the feature names.
   resizers, so the same image can score a little differently elsewhere.
 - **No authentication.** `maned-serve` binds to 127.0.0.1 unless told otherwise.
 
+### When something goes wrong
+
+These are the errors met while writing and checking this tutorial, and what each one
+means:
+
+| You see | Why | Fix |
+|---|---|---|
+| `parse error [145:25] unknown identifier 'log'` | `maned-run` older than 0.4.3; 0.4.1 says this on `features.mnd` | install 0.4.3 or newer, and check which `maned-run` your shell finds with `command -v maned-run` |
+| `unknown argument: --static` | `maned-serve` older than 0.4.3 | the same |
+| `pca is deferred behind a symmetric eigensolver - eigendecomp is registered but has no evaluator` | 0.4.2 running `pca.mnd` | the same |
+| `in::stored: E026: cannot open '../check/expected.dqt'` | `gray.mnd` run from somewhere other than a folder inside the project; the path is relative to where you run it | `cd work` first |
+| `in::gray declares a format with no default; supply it with --in gray=VALUE` | `features.mnd` run without `--in`; under `maned-serve` the request supplies it | add the `--in` argument |
+| `bad --in: …` | the `--in` value is not `name=RxC:` followed by exactly R × C integers | check the shape and that `gray.csv` has 128 lines |
+| The page says `Could not reach http://127.0.0.1:8091/run.json. Is serve.sh running, and did you open http://localhost:8090?` | the page was opened as 127.0.0.1, or `serve.sh` is not running. The PCA server allows only the origin `http://localhost:8090` | open exactly http://localhost:8090 |
+| The page has no styling and no plot | the browser could not load Bootstrap or Plotly from cdn.jsdelivr.net | connect the browser to the internet and reload |
+| No **Load Example Images** button | the published project has no `web/examples/` | expected; upload your own images |
+
+### The whole page
+
+`web/index.html`, complete. It is plain HTML and JavaScript with no build step;
+`maned-serve --static web` serves it as it is:
+
+```text
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PCA Image Explorer</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist@2.27.0/plotly.min.js"></script>
+    <style>
+        body {
+            padding-top: 20px;
+            background-color: #f8f9fa;
+        }
+        .container {
+            max-width: 1400px;
+        }
+        .card {
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            border-radius: 8px;
+            border: none;
+        }
+        .card-header {
+            background-color: #6c757d;
+            color: white;
+            font-weight: bold;
+            border-radius: 8px 8px 0 0 !important;
+        }
+        .btn-primary {
+            background-color: #0d6efd;
+            border-color: #0d6efd;
+        }
+        .btn-success {
+            background-color: #198754;
+            border-color: #198754;
+        }
+        .btn-info {
+            background-color: #0dcaf0;
+            border-color: #0dcaf0;
+            color: white;
+        }
+        .btn-warning {
+            background-color: #ffc107;
+            border-color: #ffc107;
+        }
+        .plot-container {
+            height: 600px;
+            width: 100%;
+            background-color: #fff;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .vector-preview {
+            max-height: 300px;
+            overflow-y: auto;
+            background-color: #f8f9fa;
+            padding: 10px;
+            border-radius: 5px;
+            font-family: monospace;
+        }
+        .image-preview {
+            max-height: 300px;
+            max-width: 100%;
+            display: block;
+            margin: 0 auto;
+        }
+        .progress {
+            height: 25px;
+            margin-bottom: 15px;
+        }
+        .progress-bar {
+            line-height: 25px;
+            font-size: 14px;
+        }
+        .nav-tabs .nav-link {
+            color: #495057;
+        }
+        .nav-tabs .nav-link.active {
+            font-weight: bold;
+            color: #0d6efd;
+        }
+        #plot3d {
+            width: 100%;
+            height: 600px;
+        }
+        .spinner-border {
+            width: 3rem;
+            height: 3rem;
+        }
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+            flex-direction: column;
+            color: white;
+        }
+        .image-item {
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .image-item:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2);
+        }
+        .image-item.selected {
+            border: 3px solid #0d6efd;
+        }
+        .component-bar {
+            height: 10px;
+            background-color: #0d6efd;
+            border-radius: 2px;
+        }
+        .pca-table td, .pca-table th {
+            font-variant-numeric: tabular-nums;
+            vertical-align: middle;
+        }
+        .pca-table td.num, .pca-table th.num {
+            text-align: right;
+        }
+        .pca-scroll {
+            max-height: 420px;
+            overflow: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="text-center mb-4">Image Features and 3D PCA Visualization</h1>
+        
+        <div class="row">
+            <!-- Upload Section -->
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-header">Image Upload</div>
+                    <div class="card-body">
+                        <form id="uploadForm" enctype="multipart/form-data">
+                            <div class="mb-3">
+                                <label for="imageFile" class="form-label">Select an image (PNG, JPG)</label>
+                                <input class="form-control" type="file" id="imageFile" accept=".png,.jpg,.jpeg">
+                            </div>
+                            <button type="submit" class="btn btn-primary w-100">Upload</button>
+                        </form>
+                        <button id="loadExamplesBtn" type="button" class="btn btn-outline-secondary w-100 mt-2">Load Example Images</button>
+                    </div>
+                </div>
+                
+                <div class="card">
+                    <div class="card-header">Processed Images</div>
+                    <div class="card-body">
+                        <div class="row" id="imagesList">
+                            <!-- Images will be loaded here -->
+                            <div class="text-center">
+                                <p>No images processed yet.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Processing Section -->
+            <div class="col-md-8">
+                <div class="card">
+                    <div class="card-header">Processing</div>
+                    <div class="card-body">
+                        <div id="processingControls" style="display: none;">
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <img id="previewImage" class="image-preview" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Preview">
+                                </div>
+                                <div class="col-md-6">
+                                    <h5 id="imageName">File name</h5>
+                                    <p id="imageDetails">Image details</p>
+                                    <div class="input-group mb-3">
+                                        <input type="text" id="imageLabelInput" class="form-control" placeholder="Additional label" maxlength="255">
+                                        <button id="saveLabelBtn" class="btn btn-outline-primary" type="button">Save Label</button>
+                                    </div>
+                                    <div class="d-grid gap-2">
+                                        <button id="extractFeaturesBtn" class="btn btn-warning">Extract Features</button>
+                                        <button id="deleteImageBtn" class="btn btn-danger">Delete Image</button>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="progress">
+                                <div id="processingProgress" class="progress-bar" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">0%</div>
+                            </div>
+                            
+                            <ul class="nav nav-tabs" id="resultTabs" role="tablist">
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link active" id="features-tab" data-bs-toggle="tab" data-bs-target="#features" type="button" role="tab" aria-controls="features" aria-selected="true">Features</button>
+                                </li>
+                            </ul>
+                            
+                            <div class="tab-content p-3 border border-top-0 rounded-bottom">
+                                <div class="tab-pane fade show active" id="features" role="tabpanel" aria-labelledby="features-tab">
+                                    <div id="featureResults">
+                                        <p class="text-center">Extract features to see the results.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div id="noImageSelected" class="text-center py-5">
+                            <h4>No image selected</h4>
+                            <p>Upload an image or select one of the processed images.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 3D Visualization Section -->
+        <div class="row mt-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">3D Visualization of Image Vectors</div>
+                    <div class="card-body">
+                        <div class="d-flex align-items-center mb-2">
+                            <span class="me-2">Show on points:</span>
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Plot label mode">
+                                <input type="radio" class="btn-check" name="plotLabelMode" id="plotModeFilename" value="filename" checked>
+                                <label class="btn btn-outline-secondary" for="plotModeFilename">Filename</label>
+                                <input type="radio" class="btn-check" name="plotLabelMode" id="plotModeLabel" value="label">
+                                <label class="btn btn-outline-secondary" for="plotModeLabel">Label</label>
+                                <input type="radio" class="btn-check" name="plotLabelMode" id="plotModeBoth" value="both">
+                                <label class="btn btn-outline-secondary" for="plotModeBoth">Both</label>
+                            </div>
+                        </div>
+                        <div id="plot3d"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PCA Components Section -->
+        <div class="row mt-2">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">PCA Components</div>
+                    <div class="card-body" id="pcaComponents">
+                        <p class="text-center">Add at least 3 images to see the components.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Loading Overlay -->
+    <div class="loading-overlay" style="display: none;">
+        <div class="spinner-border text-light" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+        <p class="mt-3" id="loadingMessage">Processing...</p>
+    </div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Global variables
+        let currentImageId = null;
+        let allImageData = [];
+        let plot3DData = [];
+        let plotVectors = [];
+        let plotLabelMode = 'filename';
+        let pcaResult = null;
+        let pcaMessage = '';
+
+        // DOM elements
+        const uploadForm = document.getElementById('uploadForm');
+        const imagesList = document.getElementById('imagesList');
+        const processingControls = document.getElementById('processingControls');
+        const noImageSelected = document.getElementById('noImageSelected');
+        const previewImage = document.getElementById('previewImage');
+        const imageName = document.getElementById('imageName');
+        const imageDetails = document.getElementById('imageDetails');
+        const extractFeaturesBtn = document.getElementById('extractFeaturesBtn');
+        const processingProgress = document.getElementById('processingProgress');
+        const featureResults = document.getElementById('featureResults');
+        const loadingOverlay = document.querySelector('.loading-overlay');
+        const loadingMessage = document.getElementById('loadingMessage');
+        const imageLabelInput = document.getElementById('imageLabelInput');
+        const saveLabelBtn = document.getElementById('saveLabelBtn');
+        const deleteImageBtn = document.getElementById('deleteImageBtn');
+        const loadExamplesBtn = document.getElementById('loadExamplesBtn');
+        const pcaComponents = document.getElementById('pcaComponents');
+
+        // The backend is two maned-serve processes, one script each: features.mnd
+        // serves this page, and pca.mnd answers on the next port (see serve.sh).
+        const FEATURES_URL = '/run.json';
+        const PCA_URL = `${location.protocol}//${location.hostname}:8091/run.json`;
+        const IMAGE_SIZE = 128;
+        const MIN_IMAGES = 3;
+        const EXAMPLES = ['duck.jpeg', 'images.jpeg', 'images-2.jpeg', 'images-3.jpeg', 'images-4.jpeg', 'img8.12.png',
+                          'img8.33.png', 'img9.00.png', 'img9.23.png', 'img9.27.png', 'img9.38.png'];
+
+        // The 54 features, in the order features.mnd answers them
+        const FEATURE_NAMES = [
+            ...Array.from({ length: 32 }, (_, i) => `hist_${String(i).padStart(2, '0')}`),
+            'gradient_mean', 'gradient_std',
+            ...[1, 2, 3, 4].flatMap(b => [`block${b}_mean`, `block${b}_std`]),
+            ...Array.from({ length: 10 }, (_, i) => `singular_${i + 1}`),
+            'freq_low', 'freq_high'
+        ];
+
+        // maned has no storage between requests, so the images, labels and vectors
+        // live in this browser's IndexedDB.
+        const imageStore = {
+            db: null,
+            open() {
+                return new Promise((resolve, reject) => {
+                    const request = indexedDB.open('pca-images', 1);
+                    request.onupgradeneeded = () => {
+                        request.result.createObjectStore('images', { keyPath: 'id', autoIncrement: true });
+                    };
+                    request.onsuccess = () => {
+                        this.db = request.result;
+                        resolve();
+                    };
+                    request.onerror = () => reject(request.error);
+                });
+            },
+            run(mode, operation) {
+                return new Promise((resolve, reject) => {
+                    const request = operation(this.db.transaction('images', mode).objectStore('images'));
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => reject(request.error);
+                });
+            },
+            all() { return this.run('readonly', store => store.getAll()); },
+            get(id) { return this.run('readonly', store => store.get(id)); },
+            add(record) { return this.run('readwrite', store => store.add(record)); },
+            put(record) { return this.run('readwrite', store => store.put(record)); },
+            remove(id) { return this.run('readwrite', store => store.delete(id)); }
+        };
+
+        // A POST to one of the maned servers; failures carry the server's own message
+        async function postJson(url, payload) {
+            let response;
+            try {
+                response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+            } catch (error) {
+                throw new Error(`Could not reach ${url}. Is serve.sh running, and did you open http://localhost:8090?`);
+            }
+            if (!response.ok) {
+                throw new Error(`${url} answered ${response.status}: ${await response.text()}`);
+            }
+            return (await response.json()).outputs;
+        }
+
+        // The list view of a stored record: everything except the heavy fields
+        function imageSummary(record) {
+            return {
+                id: record.id,
+                filename: record.filename,
+                label: record.label,
+                upload_date: record.upload_date,
+                file_type: record.file_type,
+                has_features: Boolean(record.vector)
+            };
+        }
+
+        // Grayscale and resize on a canvas: maned has no resize op, so features.mnd
+        // receives exactly [128,128]. The size ignores the aspect ratio and the weights
+        // are cv2's (ITU-R BT.601). Transparent pixels come out black.
+        async function imageToGray(blob) {
+            const bitmap = await createImageBitmap(blob);
+            const canvas = document.createElement('canvas');
+            canvas.width = IMAGE_SIZE;
+            canvas.height = IMAGE_SIZE;
+            const context = canvas.getContext('2d', { willReadFrequently: true });
+            context.fillStyle = 'black';
+            context.fillRect(0, 0, IMAGE_SIZE, IMAGE_SIZE);
+            context.imageSmoothingQuality = 'high';
+            context.drawImage(bitmap, 0, 0, IMAGE_SIZE, IMAGE_SIZE);
+            bitmap.close();
+
+            const pixels = context.getImageData(0, 0, IMAGE_SIZE, IMAGE_SIZE);
+            const gray = [];
+            for (let y = 0; y < IMAGE_SIZE; y++) {
+                const row = [];
+                for (let x = 0; x < IMAGE_SIZE; x++) {
+                    const i = (y * IMAGE_SIZE + x) * 4;
+                    const value = Math.round(0.299 * pixels.data[i] + 0.587 * pixels.data[i + 1] + 0.114 * pixels.data[i + 2]);
+                    row.push(value);
+                    pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = value;
+                    pixels.data[i + 3] = 255;
+                }
+                gray.push(row);
+            }
+            context.putImageData(pixels, 0, 0);
+            return { gray, processedUrl: canvas.toDataURL('image/png') };
+        }
+
+        // Run features.mnd on a stored image and keep the answer with it
+        async function computeFeatures(imageId) {
+            const record = await imageStore.get(imageId);
+            const { gray, processedUrl } = await imageToGray(record.blob);
+            const outputs = await postJson(FEATURES_URL, { gray });
+            record.vector = outputs.row[0];
+            record.flatten_preview = gray[0].slice(0, 100);
+            record.processed_url = processedUrl;
+            await imageStore.put(record);
+
+            const image = allImageData.find(img => img.id === imageId);
+            if (image) image.has_features = true;
+        }
+
+        // Store a file and describe it. A failed extraction keeps the image, and
+        // the Extract Features button retries it.
+        async function addImage(blob, filename) {
+            const imageId = await imageStore.add({
+                filename,
+                label: null,
+                upload_date: new Date().toISOString(),
+                file_type: filename.split('.').pop().toLowerCase(),
+                blob
+            });
+            allImageData.push(imageSummary(await imageStore.get(imageId)));
+            await computeFeatures(imageId);
+            return imageId;
+        }
+
+        const plotLayout = {
+            title: '3D Distribution of Images by Features (PCA)',
+            scene: {
+                xaxis: { title: 'Component 1' },
+                yaxis: { title: 'Component 2' },
+                zaxis: { title: 'Component 3' }
+            },
+            margin: { l: 0, r: 0, b: 0, t: 50 }
+        };
+
+        // Escape user-provided text before inserting it into HTML
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // Initialize 3D plot
+        function initPlot3D() {
+            Plotly.newPlot('plot3d', [], plotLayout);
+        }
+        
+        // Load all images
+        async function loadImages() {
+            try {
+                allImageData = (await imageStore.all()).map(imageSummary);
+                renderImagesList();
+                updatePlot3D();
+            } catch (error) {
+                console.error('Error loading images:', error);
+                imagesList.innerHTML = '<div class="col-12 text-center"><p>Error loading images.</p></div>';
+            }
+        }
+        
+        // Render images list
+        function renderImagesList() {
+            if (allImageData.length === 0) {
+                imagesList.innerHTML = '<div class="col-12 text-center"><p>No images processed yet.</p></div>';
+                return;
+            }
+            
+            let html = '';
+            allImageData.forEach(img => {
+                const isSelected = img.id === currentImageId;
+                html += `
+                    <div class="col-6 mb-3">
+                        <div class="card image-item ${isSelected ? 'selected' : ''}" onclick="selectImage(${img.id})">
+                            <div class="card-body p-2 text-center position-relative">
+                                <button type="button" class="btn btn-sm btn-outline-danger position-absolute top-0 end-0 m-1 py-0 px-1"
+                                        title="Delete image" onclick="event.stopPropagation(); deleteImage(${img.id})">&times;</button>
+                                <p class="mb-1 text-truncate px-3" title="${escapeHtml(img.filename)}">${escapeHtml(img.filename)}</p>
+                                ${img.label ? `<div class="mb-1"><span class="badge bg-secondary text-truncate mw-100">${escapeHtml(img.label)}</span></div>` : ''}
+                                <small class="text-muted">${new Date(img.upload_date).toLocaleDateString()}</small>
+                                <div class="mt-1">
+                                    ${img.has_features ? '<span class="badge bg-warning">Vectors</span>' : ''}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            imagesList.innerHTML = html;
+        }
+        
+        // Select image
+        async function selectImage(imageId) {
+            showLoading('Loading image...');
+            currentImageId = imageId;
+            
+            // Update UI
+            renderImagesList();
+            renderComponents();
+            processingControls.style.display = 'block';
+            noImageSelected.style.display = 'none';
+            
+            // Get image details
+            try {
+                const selectedImage = allImageData.find(img => img.id === imageId);
+                
+                if (selectedImage) {
+                    imageName.textContent = selectedImage.filename;
+                    imageDetails.textContent = `Type: ${selectedImage.file_type.toUpperCase()} | Uploaded: ${new Date(selectedImage.upload_date).toLocaleString()}`;
+                    imageLabelInput.value = selectedImage.label || '';
+
+                    const record = await imageStore.get(imageId);
+                    if (previewImage.dataset.objectUrl) URL.revokeObjectURL(previewImage.dataset.objectUrl);
+                    previewImage.dataset.objectUrl = URL.createObjectURL(record.blob);
+                    previewImage.src = previewImage.dataset.objectUrl;
+                    
+                    // Load feature results if available
+                    if (selectedImage.has_features) {
+                        await loadFeatureResults(imageId);
+                    } else {
+                        featureResults.innerHTML = '<p class="text-center">Extract features to see the results.</p>';
+                    }
+                    
+                    // Update button states
+                    extractFeaturesBtn.disabled = selectedImage.has_features;
+                }
+            } catch (error) {
+                console.error('Error loading image details:', error);
+            }
+            
+            hideLoading();
+        }
+        
+        // Load feature results
+        async function loadFeatureResults(imageId) {
+            try {
+                const record = await imageStore.get(imageId);
+                const vector = record.vector.map(v => (v / 1000).toFixed(3));
+                let html = '<div class="row">';
+
+                // Flatten vector preview
+                html += `
+                    <div class="col-md-6 mb-3">
+                        <div class="card">
+                            <div class="card-header">Flatten Vector</div>
+                            <div class="card-body">
+                                <p>Dimension: ${IMAGE_SIZE * IMAGE_SIZE}</p>
+                                <div class="vector-preview">
+                                    [${record.flatten_preview.slice(0, 20).join(', ')}...]
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                // Feature vector
+                html += `
+                    <div class="col-md-6 mb-3">
+                        <div class="card">
+                            <div class="card-header">Feature Vector</div>
+                            <div class="card-body">
+                                <p>Dimension: ${vector.length}</p>
+                                <div class="vector-preview">
+                                    [${vector.join(', ')}]
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                // Processed image
+                html += `
+                    <div class="col-12">
+                        <div class="card">
+                            <div class="card-header">Processed Image</div>
+                            <div class="card-body text-center">
+                                <img src="${record.processed_url}"
+                                     alt="Processed Image" class="img-fluid" style="max-height: 300px; image-rendering: pixelated;">
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                html += '</div>';
+                featureResults.innerHTML = html;
+            } catch (error) {
+                console.error('Error loading feature results:', error);
+                featureResults.innerHTML = '<p class="text-center text-danger">Error loading image features.</p>';
+            }
+        }
+        
+        // Extract features
+        async function extractFeatures() {
+            if (!currentImageId) return;
+            
+            showLoading('Extracting features...');
+            
+            try {
+                await computeFeatures(currentImageId);
+
+                // Update UI
+                renderImagesList();
+                await loadFeatureResults(currentImageId);
+                extractFeaturesBtn.disabled = true;
+
+                // Show success message
+                alert('Features extracted successfully!');
+
+                // Update 3D plot
+                await updatePlot3D();
+            } catch (error) {
+                console.error('Error extracting features:', error);
+                alert(`Error extracting features: ${error.message}`);
+            }
+            
+            hideLoading();
+        }
+        
+        // Run pca.mnd over every stored vector and redraw
+        async function updatePlot3D() {
+            try {
+                const records = (await imageStore.all()).filter(record => record.vector);
+                if (records.length < MIN_IMAGES) {
+                    pcaResult = null;
+                    plotVectors = [];
+                    pcaMessage = `Add at least ${MIN_IMAGES} images to see the components (${records.length} so far).`;
+                } else {
+                    const outputs = await postJson(PCA_URL, { x: records.map(record => record.vector.map(v => v / 1000)) });
+                    plotVectors = records.map((record, i) => ({
+                        id: record.id,
+                        filename: record.filename,
+                        label: record.label,
+                        pca_x: outputs.scores[i][0],
+                        pca_y: outputs.scores[i][1],
+                        pca_z: outputs.scores[i][2]
+                    }));
+                    pcaResult = {
+                        loadings: outputs.loadings,
+                        variance: outputs.variance.map(row => row[0]),
+                        ratio: outputs.explained.map(row => row[0]),
+                        total: outputs.total[0]
+                    };
+                    pcaMessage = '';
+                }
+            } catch (error) {
+                console.error('Error loading 3D vectors:', error);
+                pcaResult = null;
+                plotVectors = [];
+                pcaMessage = error.message;
+            }
+            renderPlot3D();
+            renderComponents();
+        }
+
+        // Text shown for a point, depending on the selected label mode
+        function pointText(v, separator) {
+            if (plotLabelMode === 'label') {
+                return v.label || '(no label)';
+            }
+            if (plotLabelMode === 'both') {
+                return v.label ? `${v.label}${separator}${v.filename}` : v.filename;
+            }
+            return v.filename;
+        }
+
+        // Draw the cached vectors without refetching them
+        function renderPlot3D() {
+            if (plotVectors.length === 0) {
+                Plotly.newPlot('plot3d', [], plotLayout);
+                return;
+            }
+
+            const trace = {
+                x: plotVectors.map(v => v.pca_x),
+                y: plotVectors.map(v => v.pca_y),
+                z: plotVectors.map(v => v.pca_z),
+                text: plotVectors.map(v => pointText(v, ' — ')),
+                hovertext: plotVectors.map(v => pointText(v, '<br>')),
+                mode: 'markers+text',
+                textposition: 'top center',
+                type: 'scatter3d',
+                marker: {
+                    size: 6,
+                    color: plotVectors.map(v => v.id),
+                    colorscale: 'Viridis',
+                    opacity: 0.85
+                },
+                hoverinfo: 'text'
+            };
+
+            // Each axis says how much of the data it explains
+            const axisTitle = i => pcaResult ? `PC${i + 1} (${pcaResult.ratio[i].toFixed(1)}%)` : `Component ${i + 1}`;
+            const layout = {
+                ...plotLayout,
+                scene: {
+                    xaxis: { title: axisTitle(0) },
+                    yaxis: { title: axisTitle(1) },
+                    zaxis: { title: axisTitle(2) }
+                }
+            };
+
+            Plotly.newPlot('plot3d', [trace], layout);
+        }
+
+        // The label of a point in the components tables
+        function vectorName(v) {
+            return v.label ? `${escapeHtml(v.label)} <small class="text-muted">${escapeHtml(v.filename)}</small>` : escapeHtml(v.filename);
+        }
+
+        // The numbers behind the plot: how much each component explains, where each
+        // image sits on them, and which features each one is made of
+        function renderComponents() {
+            if (!pcaResult) {
+                pcaComponents.innerHTML = `<p class="text-center">${escapeHtml(pcaMessage)}</p>`;
+                return;
+            }
+
+            const components = [0, 1, 2];
+            let cumulative = 0;
+            const varianceRows = components.map(k => {
+                cumulative += pcaResult.ratio[k];
+                return `
+                    <tr>
+                        <th scope="row">PC${k + 1}</th>
+                        <td class="num">${pcaResult.variance[k].toFixed(2)}</td>
+                        <td class="num">${pcaResult.ratio[k].toFixed(2)}%</td>
+                        <td class="num">${cumulative.toFixed(2)}%</td>
+                        <td style="width: 40%;"><div class="component-bar" style="width: ${Math.min(pcaResult.ratio[k], 100)}%;"></div></td>
+                    </tr>
+                `;
+            }).join('');
+
+            const coordinateRows = plotVectors.map(v => `
+                <tr class="${v.id === currentImageId ? 'table-primary' : ''}" style="cursor: pointer;" onclick="selectImage(${v.id})">
+                    <td>${vectorName(v)}</td>
+                    <td class="num">${v.pca_x.toFixed(3)}</td>
+                    <td class="num">${v.pca_y.toFixed(3)}</td>
+                    <td class="num">${v.pca_z.toFixed(3)}</td>
+                </tr>
+            `).join('');
+
+            // Largest contributors first
+            const topLoadings = components.map(k => {
+                const ranked = FEATURE_NAMES
+                    .map((name, i) => ({ name, value: pcaResult.loadings[i][k] }))
+                    .sort((a, b) => Math.abs(b.value) - Math.abs(a.value))
+                    .slice(0, 6);
+                return `
+                    <div class="col-md-4">
+                        <h6>PC${k + 1}</h6>
+                        <table class="table table-sm pca-table">
+                            <tbody>
+                                ${ranked.map(f => `<tr><td>${f.name}</td><td class="num">${f.value.toFixed(3)}</td></tr>`).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+            }).join('');
+
+            const loadingRows = FEATURE_NAMES.map((name, i) => `
+                <tr>
+                    <td>${name}</td>
+                    ${components.map(k => `<td class="num">${pcaResult.loadings[i][k].toFixed(3)}</td>`).join('')}
+                </tr>
+            `).join('');
+
+            pcaComponents.innerHTML = `
+                <h5>Explained variance</h5>
+                <table class="table table-sm pca-table">
+                    <thead>
+                        <tr><th>Component</th><th class="num">Variance</th><th class="num">Explained</th><th class="num">Cumulative</th><th></th></tr>
+                    </thead>
+                    <tbody>${varianceRows}</tbody>
+                </table>
+                <p class="text-muted">Total variance of the data: ${pcaResult.total.toFixed(2)}, across ${plotVectors.length} images.</p>
+
+                <h5 class="mt-4">Image coordinates</h5>
+                <div class="pca-scroll">
+                    <table class="table table-sm table-hover pca-table">
+                        <thead>
+                            <tr><th>Image</th><th class="num">PC1</th><th class="num">PC2</th><th class="num">PC3</th></tr>
+                        </thead>
+                        <tbody>${coordinateRows}</tbody>
+                    </table>
+                </div>
+
+                <h5 class="mt-4">Largest loadings</h5>
+                <div class="row">${topLoadings}</div>
+                <details>
+                    <summary>All 54 loadings</summary>
+                    <div class="pca-scroll mt-2">
+                        <table class="table table-sm pca-table">
+                            <thead>
+                                <tr><th>Feature</th><th class="num">PC1</th><th class="num">PC2</th><th class="num">PC3</th></tr>
+                            </thead>
+                            <tbody>${loadingRows}</tbody>
+                        </table>
+                    </div>
+                </details>
+            `;
+        }
+
+        // Save the annotation label of the current image
+        async function saveLabel() {
+            if (!currentImageId) return;
+
+            try {
+                const record = await imageStore.get(currentImageId);
+                record.label = imageLabelInput.value.trim().slice(0, 255) || null;
+                await imageStore.put(record);
+
+                const imageIndex = allImageData.findIndex(img => img.id === currentImageId);
+                if (imageIndex !== -1) {
+                    allImageData[imageIndex].label = record.label;
+                }
+                plotVectors.forEach(v => {
+                    if (v.id === currentImageId) v.label = record.label;
+                });
+
+                imageLabelInput.value = record.label || '';
+                renderImagesList();
+                renderPlot3D();
+                renderComponents();
+            } catch (error) {
+                console.error('Error saving label:', error);
+                alert('Error saving label. Check the console for details.');
+            }
+        }
+
+        // Delete an image and everything derived from it
+        async function deleteImage(imageId) {
+            const image = allImageData.find(img => img.id === imageId);
+            const name = image ? image.filename : `#${imageId}`;
+            if (!confirm(`Delete "${name}"? This cannot be undone.`)) return;
+
+            showLoading('Deleting image...');
+
+            try {
+                await imageStore.remove(imageId);
+
+                allImageData = allImageData.filter(img => img.id !== imageId);
+                plotVectors = plotVectors.filter(v => v.id !== imageId);
+
+                if (currentImageId === imageId) {
+                    currentImageId = null;
+                    processingControls.style.display = 'none';
+                    noImageSelected.style.display = 'block';
+                }
+
+                renderImagesList();
+                // PCA changes when a point is removed, so recompute it
+                await updatePlot3D();
+            } catch (error) {
+                console.error('Error deleting image:', error);
+                alert('Error deleting image. Check the console for details.');
+            }
+
+            hideLoading();
+        }
+        
+        // Show loading overlay
+        function showLoading(message) {
+            loadingMessage.textContent = message || 'Processing...';
+            loadingOverlay.style.display = 'flex';
+        }
+        
+        // Hide loading overlay
+        function hideLoading() {
+            loadingOverlay.style.display = 'none';
+        }
+        
+        // Handle form submission
+        uploadForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const fileInput = document.getElementById('imageFile');
+            const file = fileInput.files[0];
+            
+            if (!file) {
+                alert('Please select a file to upload.');
+                return;
+            }
+            
+            showLoading('Uploading image...');
+            
+            try {
+                const extension = file.name.split('.').pop().toLowerCase();
+                if (!['png', 'jpg', 'jpeg'].includes(extension)) {
+                    throw new Error('Only PNG and JPG images are supported.');
+                }
+                const imageId = await addImage(file, file.name);
+
+                // Reset file input
+                fileInput.value = '';
+
+                // Refresh and select the new image
+                renderImagesList();
+                await updatePlot3D();
+                await selectImage(imageId);
+
+                // Show success message
+                alert('Image uploaded successfully!');
+            } catch (error) {
+                console.error('Error uploading image:', error);
+                alert(`Error uploading image: ${error.message}`);
+                await loadImages();
+            }
+            
+            hideLoading();
+        });
+
+        // Add the sample images that come with the demo
+        async function loadExamples() {
+            showLoading('Loading example images...');
+            try {
+                for (const name of EXAMPLES) {
+                    if (allImageData.some(img => img.filename === name)) continue;
+                    const response = await fetch(`examples/${name}`);
+                    if (!response.ok) throw new Error(`examples/${name}: ${response.status}`);
+                    await addImage(await response.blob(), name);
+                    renderImagesList();
+                }
+                await updatePlot3D();
+            } catch (error) {
+                console.error('Error loading examples:', error);
+                alert(`Error loading examples: ${error.message}`);
+            }
+            hideLoading();
+        }
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', async function() {
+            initPlot3D();
+            await imageStore.open();
+            loadImages();
+            
+            // Set up button event listeners
+            loadExamplesBtn.addEventListener('click', loadExamples);
+            // A copy without web/examples/ (the published one) offers no button
+            fetch(`examples/${EXAMPLES[0]}`).then(r => {
+                if (!r.ok) loadExamplesBtn.style.display = 'none';
+            }).catch(() => { loadExamplesBtn.style.display = 'none'; });
+            extractFeaturesBtn.addEventListener('click', extractFeatures);
+            saveLabelBtn.addEventListener('click', saveLabel);
+            imageLabelInput.addEventListener('keydown', e => {
+                if (e.key === 'Enter') saveLabel();
+            });
+            deleteImageBtn.addEventListener('click', () => {
+                if (currentImageId) deleteImage(currentImageId);
+            });
+
+            // Restore and track the plot label mode
+            try {
+                plotLabelMode = localStorage.getItem('plotLabelMode') || 'filename';
+            } catch (e) { /* storage unavailable */ }
+            const savedModeInput = document.querySelector(`input[name="plotLabelMode"][value="${plotLabelMode}"]`);
+            if (savedModeInput) savedModeInput.checked = true;
+            document.querySelectorAll('input[name="plotLabelMode"]').forEach(input => {
+                input.addEventListener('change', () => {
+                    plotLabelMode = input.value;
+                    try { localStorage.setItem('plotLabelMode', plotLabelMode); } catch (e) { /* ignore */ }
+                    renderPlot3D();
+                });
+            });
+        });
+
+        // Make functions available globally for inline handlers
+        window.selectImage = selectImage;
+        window.deleteImage = deleteImage;
+    </script>
+</body>
+</html>
+```
+
 ## Checking it against numpy
 
 Integer arithmetic can be exactly right and still compute the wrong thing, so the
 project carries a check that needs only `maned-run` and a shell:
 
 ```sh
-sh check/check.sh           # exit status 0 only if every check passes
+sh check/check.sh           # from the project folder; exit status 0 only if every check passes
 ```
 
 ```text
@@ -588,8 +1940,77 @@ ok    PCA matches numpy, and obeys what any PCA must
 RESULT: all checks passed
 ```
 
+![A terminal: sh check/check.sh prints the worst error of each of the 54 features, the PCA error measures, three ok lines and RESULT: all checks passed, then exit status 0](assets/img/screens/pca/check.png "The check with Maned 0.4.3. It takes under a second.")
+
 It runs both programs on the eleven example images, stored as gray pixels in
-`check/expected.dqt`, and checks three things.
+`check/expected.dqt`, and checks three things. It works in a temporary folder that it
+removes afterwards, finds `maned-run` in `$MANED_RUN` or on your `PATH`, and sets
+`LC_ALL=C` so that `awk` writes decimal points whatever your locale:
+
+```sh
+#!/bin/sh
+# Check the app against numpy's answers, with only maned and a shell. It runs
+# features.mnd and pca.mnd on the images in expected.dqt, then:
+#   check_features.mnd, check_pca.mnd   the results against numpy's
+#   check_fft.mnd, check_pca.mnd        properties that hold with no reference
+#
+#   sh check/check.sh           exit status 0 only if every check passes
+#
+# maned-run is taken from $MANED_RUN, then this workspace, then PATH.
+set -eu
+# awk formats numbers by locale, and a decimal comma would split every csv column.
+LC_ALL=C
+export LC_ALL
+cd "$(dirname "$0")"
+HERE=$(pwd)
+
+MANED_RUN="${MANED_RUN:-}"
+if [ -z "$MANED_RUN" ]; then
+  if [ -x ../../../../maned-run ]; then MANED_RUN=$(cd ../../../.. && pwd)/maned-run
+  else MANED_RUN=maned-run; fi
+fi
+
+# maned-run writes each out:: file into the current folder, so it works in its own.
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+cp "$HERE"/*.mnd "$HERE"/*.dqt "$HERE"/../features.mnd "$HERE"/../pca.mnd "$WORK"
+cd "$WORK"
+
+failed=0
+report() {   # a name, then the text 0 if it passed
+  if [ "$2" = "0" ]; then echo "ok    $1"; else echo "FAIL  $1"; failed=1; fi
+}
+
+: > got_features.csv
+: > fft_fails.csv
+i=0
+while [ "$i" -lt 11 ]; do
+  sed "s|^in::gray = csv();.*|in::gray = dqt(\"expected.dqt\", \"img$i\");|" features.mnd > one.mnd
+  "$MANED_RUN" one.mnd > run.log
+  cat row.csv >> got_features.csv
+  sed "s|IMG|img$i|" check_fft.mnd > one_fft.mnd
+  "$MANED_RUN" one_fft.mnd > run.log
+  cat fails.csv >> fft_fails.csv
+  i=$((i + 1))
+done
+
+"$MANED_RUN" check_features.mnd > features.log
+grep '^worst' features.log
+report "features match numpy" "$(cat fails.csv)"
+report "fft2d keeps each image's energy" "$(sort -u fft_fails.csv)"
+
+# pca.mnd reads decimals, and the features are integers x1000.
+awk -F, '{ for (k = 1; k <= NF; k++) printf "%.3f%s", $k / 1000, (k < NF ? "," : "\n") }' \
+  got_features.csv > got_x.csv
+sed 's|^in::x = csv();.*|in::x = csv("got_x.csv");|' pca.mnd > one.mnd
+"$MANED_RUN" one.mnd > run.log
+"$MANED_RUN" check_pca.mnd > pca.log
+grep -E '^(e_|explained_sum)' pca.log
+# Written at quantres 3, so a clean run can read 0.000.
+report "PCA matches numpy, and obeys what any PCA must" "$(awk '{ print $1 + 0 }' fails_scaled.csv)"
+
+if [ "$failed" = 0 ]; then echo "RESULT: all checks passed"; else echo "RESULT: FAILED"; exit 1; fi
+```
 
 ### Against numpy
 
@@ -646,7 +2067,46 @@ Some checks need no reference at all, because they hold for every correct PCA:
   variance: `SᵀS = (n−1)·diag(variance)`.
 - **The explained percentages don't pass 100.**
 
+`check_pca.mnd` checks those three, and compares the scores, loadings, variances,
+explained shares and total with numpy's, each within an allowance stated in the file.
+The `e_` lines in the output are the measured errors as raw integers at `quantres=3`,
+so `e_scores` 13 is 0.013, and `explained_sum` 98901 is 98.901 %:
+
 ```mnd
+# pca.mnd's answer on 11 images, against numpy's and against what must hold in any
+# PCA. Run by check.sh. Values are at quantres 3, so 1000 means 1.0.
+mnd::quantmax=2000000000;
+mnd::quantmin=-2000000000;
+mnd::quantres=3;
+
+in::scores = csv("scores.csv");
+in::loadings = csv("loadings.csv");
+in::variance = csv("variance.csv");
+in::explained = csv("explained.csv");
+in::total = csv("total.csv");
+in::want_scores = dqt("expected_pca.dqt", "scores");
+in::want_loadings = dqt("expected_pca.dqt", "loadings");
+in::want_variance = dqt("expected_pca.dqt", "variance");
+in::want_explained = dqt("expected_pca.dqt", "explained");
+in::want_total = dqt("expected_pca.dqt", "total");
+
+# The largest difference between two tensors, as [1].
+calc::lambda_flow worst(a, b) {
+    a b elemwise_sub d =
+    d abs m =
+    m tensor_max w =
+} return w;
+
+calc::lambda_flow check(scores, loadings, variance, explained, total, want_scores, want_loadings, want_variance, want_explained, want_total) {
+    # ---- against numpy --------------------------------------------------------
+    scores want_scores worst e_scores =
+    loadings want_loadings worst e_loadings =
+    variance want_variance worst e_variance =
+    explained want_explained worst e_explained =
+    total tensor_sum total1 =
+    want_total tensor_sum want_total1 =
+    total1 want_total1 worst e_total =
+
     # ---- loadings are orthonormal: L^T L = I, at scale 10^6 from the matmul -----
     loadings transpose lt =
     lt loadings matmul ltl0 =
@@ -672,6 +2132,31 @@ Some checks need no reference at all, because they hold for every correct PCA:
 
     # ---- explained variance can't pass 100 % ------------------------------------
     explained tensor_sum explained_sum =
+
+    # ---- allowances: each measured error plus a little, in units of 0.001 --------
+    # The S/100 above truncates, which costs up to 2 * sum|s| on a diagonal entry,
+    # about 13000 here, and 0.06 % of PC1. The rest is rounding.
+    e_scores 20 > f1 =
+    e_loadings 2 > f2 =
+    e_variance 50 > f3 =
+    e_explained 2 > f4 =
+    e_total 20 > f5 =
+    e_orthonormal 3 > f6 =
+    e_diagonal 20000 > f7 =
+    e_off 4000 > f8 =
+    explained_sum 100000 > f9 =
+    f1 f2 {axis: 0} concat c1 =
+    c1 f3 {axis: 0} concat c2 =
+    c2 f4 {axis: 0} concat c3 =
+    c3 f5 {axis: 0} concat c4 =
+    c4 f6 {axis: 0} concat c5 =
+    c5 f7 {axis: 0} concat c6 =
+    c6 f8 {axis: 0} concat c7 =
+    c7 f9 {axis: 0} concat flags =
+    flags tensor_sum fails0 =
+} return e_scores, e_loadings, e_variance, e_explained, e_total, e_orthonormal, e_diagonal, e_off, explained_sum, fails0;
+
+out::fails0 = csv("fails_scaled.csv");
 ```
 
 ### Parseval
@@ -681,6 +2166,18 @@ A Fourier transform keeps a signal's energy: the mean squared magnitude of the b
 with no reference:
 
 ```mnd
+# Parseval: a transform keeps the image's energy, here mean|X|^2 = h*w * mean x^2. Run
+# by check.sh on each image. It needs no reference, only fft2d and arithmetic.
+#
+# Centering removes the huge DC bin, leaving |X| <= sum|x| <= 2.1e6, so |X|/64 squares
+# inside int32. With h*w = 128^2 and that /64, the two sides differ by exactly 4. The
+# division truncates small bins, hence the allowance of 3 %.
+mnd::quantmax=2000000000;
+mnd::quantmin=-2000000000;
+mnd::quantres=0;
+
+in::gray = dqt("expected.dqt", "IMG");
+
 calc::lambda_flow check(gray) {
     gray tensor_mean m =
     gray dup == unit =
@@ -700,7 +2197,11 @@ calc::lambda_flow check(gray) {
     percent 3 > above =
     above tensor_sum fails =
 } return percent, fails;
+
+out::fails = csv("fails.csv");
 ```
+
+`IMG` is a placeholder: `check.sh` replaces it with each image's name in turn.
 
 ### A check is only worth what it catches
 

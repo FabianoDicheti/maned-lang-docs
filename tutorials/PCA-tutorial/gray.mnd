@@ -1,0 +1,22 @@
+# ============================================================================
+# gray.mnd -- one stored example image out, as the input features.mnd takes
+# ----------------------------------------------------------------------------
+# check/expected.dqt holds the 11 example images as [128,128] gray pixels,
+# img0 to img10. This writes one of them to gray.csv: 128 lines of 128 values,
+# 0 to 255, which is what the page would send for that image.
+#
+# RUN:   cd work && maned-run ../gray.mnd > /dev/null
+#        (the dqt path is relative to the folder you run it from)
+# OTHER: sed 's/"img0"/"img7"/' ../gray.mnd > one.mnd && maned-run one.mnd
+# ============================================================================
+mnd::quantmax=2000000000;
+mnd::quantmin=-2000000000;
+mnd::quantres=0;
+
+in::stored = dqt("../check/expected.dqt", "img0");
+
+calc::lambda_flow pixels(stored) {
+    stored 1 scalar_mul gray =
+} return gray;
+
+out::gray = csv("gray.csv");

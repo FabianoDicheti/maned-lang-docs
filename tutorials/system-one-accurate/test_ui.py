@@ -4,6 +4,7 @@
     cd mnd_scripts/tutorials/system_one   # the tutorial project folder
     . ~/.config/maned/xlm.env         # worker host + login
     python3 test_ui.py                # -> http://127.0.0.1:8808
+    S1_UI_BIND=0.0.0.0 python3 test_ui.py   # also reachable from the LAN (a handheld reviewer)
 
 Two tabs:
   Decide  drives the SAME decide() the tutorial uses (consumers/python/decide.py):
@@ -39,6 +40,7 @@ if not os.path.exists("work/memory.dqt"):
 LOCK = threading.Lock()  # decide() shares work/q files + reloads the lookup; serialize
 
 PORT = int(os.environ.get("S1_UI_PORT", "8808"))
+BIND = os.environ.get("S1_UI_BIND", "127.0.0.1")  # 0.0.0.0 exposes the UI, and its learning routes, to the LAN
 WORKER_PORT = 4780  # the XLM worker's HTTP API
 
 
@@ -245,6 +247,23 @@ PAGE = r"""<!doctype html>
         <tr><td class="k">expected</td><td>expected rank (score mode)</td></tr>
         <tr><td class="k">ms</td><td>total latency; raw[9]=lookup ms, raw[8]=xlm ms</td></tr>
       </table>
+    </div>
+
+    <div class="ep">
+      <div><span class="m">GET</span><span class="sig">/api/pending</span></div>
+      <p>The answers held for review (<code>work/pending.tsv</code>): the teacher was too unsure to learn them.</p>
+      <pre>curl -s http://127.0.0.1:<span class="uiport">PORT</span>/api/pending
+# {"pending":[{"teacher":"later","margin":60,"candidates":["urgent","later","careful"],"text":"…"}]}</pre>
+    </div>
+
+    <div class="ep">
+      <div><span class="m">POST</span><span class="sig">/api/resolve</span></div>
+      <p>Learn one held answer and drop it from the queue, like <code>decide.py --resolve</code>.
+        No <code>label</code> takes the teacher's; a label must be one of the candidates.</p>
+      <pre>curl -s http://127.0.0.1:<span class="uiport">PORT</span>/api/resolve \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"The warehouse roof is leaking onto the inventory.","label":"urgent"}'
+# {"learned":"urgent","left":2}</pre>
     </div>
 
     <div class="ep">
@@ -457,11 +476,13 @@ class H(BaseHTTPRequestHandler):
             self._send(200, json.dumps({"host": worker_host() or "(unset)", "port": PORT, "learn": effective_learn()}))
         elif self.path == "/api/worker-status":
             self._send(200, json.dumps(worker_status()))
+        elif self.path == "/api/pending":
+            self._send(200, json.dumps({"pending": engine.pending()}))
         else:
             self._send(404, json.dumps({"error": "not found"}))
 
     def do_POST(self):
-        if self.path != "/api/decide":
+        if self.path not in ("/api/decide", "/api/resolve"):
             self._send(404, json.dumps({"error": "not found"}))
             return
         try:
@@ -470,6 +491,8 @@ class H(BaseHTTPRequestHandler):
         except Exception as e:
             self._send(400, json.dumps({"error": "bad request: %s" % e}))
             return
+        if self.path == "/api/resolve":
+            return self._resolve(req)
         mode = req.get("mode", "choice")
         text = (req.get("text") or "").strip()
         risk = req.get("risk", "medium")
@@ -489,9 +512,28 @@ class H(BaseHTTPRequestHandler):
         except Exception as e:
             self._send(200, json.dumps({"error": "%s: %s" % (type(e).__name__, e)}))
 
+    def _resolve(self, req):
+        """learn one held answer: {"text": ..., "label": ...}; no label takes the teacher's"""
+        text, label = req.get("text") or "", req.get("label") or None
+        held = [p for p in engine.pending() if p["text"] == text]
+        if not held:
+            self._send(404, json.dumps({"error": "not held for review"}))
+            return
+        if label and not any(label in p["candidates"] for p in held):
+            self._send(400, json.dumps({"error": "label must be one of %s" % ", ".join(held[0]["candidates"])}))
+            return
+        try:
+            with LOCK:
+                learned = engine.resolve_text(text, label)
+            self._send(200, json.dumps({"learned": learned, "left": len(engine.pending())}))
+        except SystemExit as e:
+            self._send(200, json.dumps({"error": str(e.code)}))
+        except Exception as e:
+            self._send(200, json.dumps({"error": "%s: %s" % (type(e).__name__, e)}))
+
 
 if __name__ == "__main__":
     host = worker_host() or "(unset)"
-    print("System One UI  ->  http://127.0.0.1:%d" % PORT)
+    print("System One UI  ->  http://%s:%d" % (BIND, PORT))
     print("worker: %s  (slow lane needs it reachable)  ·  S1_LEARN=%d" % (host, effective_learn()))
-    ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
+    ThreadingHTTPServer((BIND, PORT), H).serve_forever()

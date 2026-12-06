@@ -23,8 +23,10 @@ maned-run --version
 
 ```
 maned-run 0.4.3
-build: b6c94fa (aarch64-apple-darwin)
+build: 734ec0b (aarch64-apple-darwin)
 ```
+
+![A terminal running the one-line installer on an Apple Silicon Mac: platform Darwin arm64 mapped to universal-apple-darwin, version 0.4.3, install to /Users/you/.local/bin, sha256 verified, the five commands and the VS Code extension installed, a note that ~/.local/bin is not on PATH with the export line to add, then export PATH and maned-run --version printing maned-run 0.4.3, build 734ec0b](assets/img/screens/install/install.png "A real install into a home directory where ~/.local/bin was not yet on PATH: the installer says so and prints the line to add.")
 
 If the command is not found, see [PATH](#the-command-is-not-found) below.
 
@@ -134,6 +136,8 @@ sum_then_scale : scalar = 20
 scale_then_sum : scalar = 14
 ```
 
+![A terminal showing cat hello.mnd, the twelve-line program, then maned-run hello.mnd printing flow 'arithmetic' outputs with sum_then_scale scalar 20 and scale_then_sum scalar 14](assets/img/screens/install/first-program.png "The program above, saved as hello.mnd and run.")
+
 Maned is postfix: no operator precedence and no parentheses. Those two lines
 use the same three values and the same two operators — only the token order
 differs.
@@ -142,15 +146,47 @@ differs.
 
 The install also carries the hosted Bark worker, so you can try the remote
 path with no second machine. A flow routed to `host = "local"` finds it
-automatically — nothing to start:
+automatically — nothing to start. Save this as `local.mnd`:
 
-```mnd
+```sh
+cat > local.mnd <<'EOF'
+mnd::quantmax=30000;
+mnd::quantmin=-30000;
+mnd::quantres=0;
+
+in::a = [[1,2],[3,4]];
+in::b = [[5,6],[7,8]];
+
 device::vm1 { host = "local"; }
 
 calc::lambda_flow mm(a, b) @device(vm1) {
     a b matmul r =
 } return r;
+EOF
+
+maned-run local.mnd
+maned-run local.mnd --require-vm --verify
 ```
+
+```
+flow 'mm' outputs:
+r : [2x2] = [19, 22, 43, 50]
+flow 'mm' outputs:
+r : [2x2] = [19, 22, 43, 50]
+verify: PASS (compared local interpreter vs routed targets)
+```
+
+The first run sends `mm` to the worker, which `maned-run` starts for you.
+The second adds two checks: `--require-vm` lets nothing run on the
+in-process interpreter and makes an unreachable device a hard error, and
+`--verify` re-runs the flow locally and compares the two results exactly.
+
+`maned-run` finds the worker as `bark-vm` on your `PATH`. If it is not
+there, the run stops with
+`error: flow 'mm': cannot spawn the Bark VM ('bark-vm'): No such file or directory`
+— see [PATH](#the-command-is-not-found).
+
+![A terminal running maned-run local.mnd, which prints r as a 2x2 tensor 19, 22, 43, 50, then maned-run local.mnd --require-vm --verify, which prints the same tensor and verify: PASS (compared local interpreter vs routed targets)](assets/img/screens/install/local-worker.png "The flow ran on the bundled worker, and the local re-run agreed with it exactly.")
 
 To *watch* the jobs arrive, start the worker console yourself first, in its
 own terminal:
@@ -253,6 +289,18 @@ xattr -dr com.apple.quarantine .
 ```
 
 The `curl` installer is unaffected — `curl` does not set the quarantine flag.
+
+### Homebrew says the tap is not trusted
+
+Recent Homebrew releases load formulae from third-party taps only once you
+trust them. `brew install fabianodicheti/maned/maned`, with the full name,
+trusts that one formula as it installs. If a later command such as
+`brew info maned` is refused with *Refusing to load formula
+fabianodicheti/maned/maned from untrusted tap*, trust it explicitly:
+
+```sh
+brew trust --formula fabianodicheti/maned/maned
+```
 
 ### "checksum mismatch"
 

@@ -159,6 +159,14 @@ Proven so far: an Intel Ice Lake laptop (SATA, USB Ethernet), an AMD Zen 1
 mini PC (NVMe, onboard Realtek), an AMD Zen 4 desktop, and QEMU/KVM with
 virtio, e1000 and rtl8139 NICs.
 
+**In a virtual machine.** A Proxmox VM works as the worker: `q35`,
+SeaBIOS, `cpu host`, a virtio NIC, **7168 MB** of RAM (a `q35` guest gets
+everything past its first 2 GiB above the 4 GiB line, 5120 MiB here) and
+a 4 GB disk. Attach the disks to the machine's built-in AHCI controller
+with `args`, not as `sata0`, or the worker reports `NOT READY: disk`. The
+tested commands, with a diagram, are in
+[the accuracy-first tutorial's Proxmox recipe](tutorial-accurate.html#proxmox).
+
 **Your own computer**: Linux or macOS with `python3`, on the same LAN,
 able to reach TCP port 4780 on the worker; Maned 0.4.2 or newer installed.
 
@@ -346,6 +354,7 @@ line first; when it says `NOT READY: <check>`, find the check here. The
 | `NOT READY: nic` | no supported Ethernet chip | a Realtek RTL8153 USB adapter, or a machine with Realtek or Intel e1000e Ethernet; Wi-Fi never works |
 | `NOT READY: ip` | the NIC is up but DHCP did not answer | check the cable and the link light, give the router a few seconds, make sure the LAN has DHCP |
 | `NOT READY: disk` | no AHCI or NVMe disk found | RAID mode in the firmware hides SATA disks: switch the controller to AHCI; some NVMe behind Intel VMD need VMD off |
+| `NOT READY: disk` in a VM | the disks are on a second AHCI controller | the worker reads the first one only: on a `q35` VM attach them to the built-in controller (the Proxmox recipe above) |
 | `NOT READY: acpi` | firmware tables not found: one CPU, no reset | rare; on UEFI the stick already passes the tables through GRUB |
 | `NOT READY: timer` | the 8254 timer did not tick | some recent boards gate it when CSM is off; try the legacy boot entry |
 | `scalar tier` | the CPU has no AVX2 | it works, about ten times slower |
@@ -482,20 +491,28 @@ maned-run 00_provision.mnd
 
 ```text
 note: tensor::provision(worker): work/xlmr-large.int32.dqt, 1851000132 bytes (1765 MiB), sha256 d84e81a8da7b8898713d3a4861091c1961210a82b71f5fa99b9f8730ad5d9dd7
-note: tensor::provision(worker): disk WDS250G3X0C-00SJG0, present true, boot_from_disk true
-note: tensor::provision(worker): pinned d84e81a8da7b, weights loaded, engine ready, resident 1/8
-note: tensor::provision(worker): BARK DATA partition on WDS250G3X0C-00SJG0, 16384 MiB, slots used 1, fits true
-note: tensor::provision(worker):   slot 0: d84e81a8da7b FacebookAI/xlm-roberta-large alias xlmr-large (pinned)
-note: tensor::provision(worker): already provisioned - slot 0 holds d84e81a8da7b (the whole body was received and hashed; nothing written; force=1 rewrites in place)
-provision: already-provisioned
+note: tensor::provision(worker): disk QEMU HARDDISK, present true, boot_from_disk true
+note: tensor::provision(worker): pinned d84e81a8da7b, weights REFUSED: no valid weights table on QEMU HARDDISK, engine not ready (no weights), resident 1/8
+note: tensor::provision(worker): BARK DATA partition on QEMU HARDDISK, 4061 MiB, slots used 0, fits true
+note: tensor::provision(worker): PASS - slot 0 on QEMU HARDDISK, FacebookAI/xlm-roberta-large alias xlmr-large, verified true, default true; sha256 8350 ms, write 2286 ms, load 18921 ms
+provision: PASS
 ```
 
 The notes are the survey the worker returned before the body was sent:
 its disk, whether it boots from it, the pinned model it holds, the `BARK
-DATA` partition and its slots. This worker already held the file, so the
-last line is `already-provisioned`; on yours it is `provision: PASS`, and
-the screen's `[ OPERATIONS ]` line turns to `ready` once the model is
-loaded (about 85 s from a laptop disk). The program's `quantres` is 5
+DATA` partition and its slots. This is a fresh worker (a virtual machine,
+hence `QEMU HARDDISK`), so the last line is `provision: PASS` with the
+time to hash, write and load the model, and the screen's `[ OPERATIONS ]`
+line turns to `ready`. On every later boot the worker loads the model
+from its disk by itself (about 85 s from a laptop SATA disk). Run the
+program a second time and the answer is `already-provisioned`: the whole
+body is received and hashed, and nothing is written.
+
+If the very first provision on a disk installed minutes ago answers
+`HTTP 500: disk write failed`, power-cycle the worker and run it again:
+the partition was created by the first attempt and the second one writes
+the model. We have seen this on virtual machines right after the `I`
+install. The program's `quantres` is 5
 because that is the worker's output scale; provisioning itself moves bytes
 and does no arithmetic.
 
@@ -563,7 +580,8 @@ out::r -> work/q/vector.csv
 ```
 
 A 1024-dimensional vector of integers at 10⁻⁵; the worker's note gives
-its own time per request, about a quarter of a second. Run it twice: the values are
+its own time per request, from about 0.15 s to a quarter of a second
+depending on the CPU. Run it twice: the values are
 identical, and they are identical on any other worker. The comment in the
 program is the first fixed-point lesson of the project: at this scale a
 value can reach three million, and its square overflows a 32-bit integer,

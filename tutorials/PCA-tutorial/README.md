@@ -27,6 +27,7 @@ whole computation against numpy's answers.
 |---|---|
 | `features.mnd` | one `[128,128]` grayscale image in, its `[1,54]` row out: histogram, Sobel gradient, four blocks, singular values, frequency |
 | `pca.mnd` | the rows in; scores, loadings, variance, explained variance and the total out. One `calc::ml::pca` definition |
+| `gray.mnd` | one of the 11 stored example images out as `gray.csv`, to run `features.mnd` from the shell: `cd work && maned-run ../gray.mnd` |
 | `serve.sh` | starts both programs: `features.mnd` on :8090, which also serves `web/`, and `pca.mnd` on :8091 |
 | `web/index.html` | the page: upload, the 3D plot (Plotly), the PCA Components card |
 | `web/examples/` | not in the published copy. Where it exists, a **Load Example Images** button appears |

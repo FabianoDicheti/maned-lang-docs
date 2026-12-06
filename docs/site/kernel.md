@@ -58,12 +58,19 @@ feature, and it is Bark's foundation rather than an option.
 - **Private by construction.** Your tensors travel from your machine to your
   worker on your LAN. Nothing is uploaded, metered, or shared with anyone.
 
+On a LAN that passes UDP broadcast, a fleet of two lists like this (the
+addresses are an example):
+
 ```text
 $ maned-run devices
 ALIAS    KIND  ADDRESS            BUSY  OPS
 rex      x86   10.0.0.21:4780     no    matmul,add,sub,mul,div,relu,...
 bob      x86   10.0.0.22:4780     no    matmul,add,sub,mul,div,relu,...
 ```
+
+Where broadcast does not reach a worker, name its address in the script
+instead; [Remote workers](guides/remote-workers.html#12-discovery-and-troubleshooting)
+covers both.
 
 ## Replacing a GPU for algebraic work
 
@@ -110,12 +117,36 @@ account. The machines most offices discard on a refresh cycle — still
 perfectly good at integer arithmetic — are the target hardware. Adding a
 second worker to a fleet is: write the stick, boot it, name it in a script.
 
+The whole program that sends a worker its first job — save it as `mm.mnd`
+and put your worker's address in `host`:
+
 ```mnd
-device::rex { host = "10.0.0.21"; port = 4780; user = "maned"; pass = env("BARK_PASS"); }
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
+in::a = [[1,2],[3,4]];
+in::b = [[5,6],[7,8]];
+
+device::rex {
+    host = "192.0.2.10";
+    port = 4780;
+    user = "maned";
+    pass = env("BARK_PASS");
+}
 
 calc::lambda_flow mm(a, b) @device(rex) {
     a b matmul r =
 } return r;
+```
+
+![A terminal: curl to the worker's /api/status returns its JSON, alias bark, 4 job slots, the op list, ir 3, rf_slots 4096, brand Intel Core 7 240H; then BARK_PASS=... maned-run mm.mnd --verify prints r 19, 22, 43, 50 and verify PASS](assets/img/screens/kernel/first-job.png "A Bark worker on a 4-core virtual machine: its status, then a matrix product computed on it and checked against the local interpreter.")
+
+```text
+$ BARK_PASS=... maned-run mm.mnd --verify
+flow 'mm' outputs:
+r : [2x2] = [19, 22, 43, 50]
+verify: PASS (compared local interpreter vs routed targets)
 ```
 
 And trying it costs nothing at all: the toolchain ships the same worker as a

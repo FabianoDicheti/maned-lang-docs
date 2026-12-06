@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import json
 import re
 import shutil
 import sys
@@ -48,6 +49,15 @@ SITE_TITLE = "Maned"
 SITE_TAGLINE = "An integer-only dataflow language for linear algebra and small ML workloads"
 # Absolute base for og: tags, which crawlers cannot resolve relatively.
 SITE_URL = "https://maned-lang.com"
+
+# The page chrome in each language a page can be written in. Everything else
+# on a page is its markdown.
+UI = {
+    "en": {"toc": "On this page", "skip": "Skip to content",
+           "problem": "Found a problem on this page?", "issue": "Open an issue"},
+    "pt-BR": {"toc": "Nesta página", "skip": "Pular para o conteúdo",
+              "problem": "Encontrou um problema nesta página?", "issue": "Abra uma issue"},
+}
 
 # ---------------------------------------------------------------------------
 # The published set, in navigation order.
@@ -323,7 +333,9 @@ class BuildError(Exception):
 # Inline markup
 # ---------------------------------------------------------------------------
 
-_IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"([^\"]*)\")?\)")
+# Alt text may hold balanced brackets two deep (a screenshot's alt describes
+# output like [[2, 4], [0, 2]]); a bare [^\]]* dropped such an image silently.
+_IMAGE = re.compile(r"!\[((?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*)\]\(([^)\s]+)(?:\s+\"([^\"]*)\")?\)")
 # An image whose target is a YouTube URL renders as an embedded player
 # instead of an <img>. Accepts watch, share (youtu.be) and embed URLs; the
 # page always embeds via the nocookie host regardless of which was written.
@@ -433,7 +445,8 @@ def inline(text: str, src: str, where: str, state=None) -> str:
                 state.setdefault("foreign_links", []).append(target)
             extra = ' target="_blank" rel="noopener"' if external else ""
             return f'<a href="{html.escape(target, quote=True)}"{extra}>{label}</a>'
-        href = _resolve_link(target, src, where)
+        resolver = state.get("resolve_link")
+        href = resolver(target) if resolver else _resolve_link(target, src, where)
         if href is None:
             return label  # real but unpublished, or outside this site
         external = href.startswith(("http://", "https://"))
@@ -463,8 +476,16 @@ def inline(text: str, src: str, where: str, state=None) -> str:
                     if caption else "")
             return f'<figure class="video">{frame}{tail}</figure>'
 
-        # Image sources are written site-root-relative, like .html links.
-        url = "../" * SOURCE_TO_OUTPUT[src].count("/") + asset
+        # Image sources are written site-root-relative, like .html links. A
+        # community page resolves its own (its images live in the project
+        # folder, not under assets/): the hook returns the URL and the file.
+        resolver = state.get("resolve_image")
+        if resolver:
+            url, fs_path = resolver(asset)
+            asset_file = fs_path
+        else:
+            url = "../" * SOURCE_TO_OUTPUT[src].count("/") + asset
+            asset_file = SITE_DIR / asset
 
         # Serve WebP where a sibling exists and fall back to the PNG. Both are
         # generated from the originals in IMAGENS/ by tools/build_assets.sh.
@@ -474,11 +495,11 @@ def inline(text: str, src: str, where: str, state=None) -> str:
         eager = state["images"] == 1
         load = (' loading="eager" fetchpriority="high"' if eager
                 else ' loading="lazy"')
-        size = png_size(SITE_DIR / asset)
+        size = png_size(asset_file) if asset_file else None
         dims = f' width="{size[0]}" height="{size[1]}"' if size else ""
 
-        webp = SITE_DIR / (asset[:-4] + ".webp")
-        if asset.endswith(".png") and webp.is_file():
+        webp = asset_file.with_suffix(".webp") if asset_file else None
+        if asset.endswith(".png") and webp and webp.is_file():
             webp_url = url[:-4] + ".webp"
             img = (
                 f'<picture><source srcset="{html.escape(webp_url, quote=True)}" '
@@ -690,6 +711,10 @@ def render_blocks(blocks, src: str, extra_state=None):
         head, tail = body[: first + 1], body[first + 1 :]
         body = head + tail.replace('<figure class="illus">',
                                    '<figure class="illus side">')
+    # A screenshot (anything under assets/img/screens/) is only useful at a size
+    # where its text reads, so it always runs the full measure, wherever it sits.
+    body = re.sub(r'<figure class="illus(?: side)?">(?=(?:(?!</figure>).)*assets/img/screens/)',
+                  '<figure class="illus wide">', body, flags=re.S)
     return body, toc
 
 
@@ -697,12 +722,24 @@ def render_blocks(blocks, src: str, extra_state=None):
 # Page shell
 # ---------------------------------------------------------------------------
 
+def nav_rows():
+    """PAGES with the Community rows (discovered at build time) placed right
+    after the last Tutorial row."""
+    rows = list(PAGES)
+    if COMMUNITY_ROWS:
+        last = max((i for i, r in enumerate(rows) if r[0] == "Tutorial"), default=len(rows) - 1)
+        rows[last + 1:last + 1] = COMMUNITY_ROWS
+    return rows
+
+
 def nav_html(current_out: str) -> str:
     depth = current_out.count("/")
     prefix = "../" * depth
     parts: list[str] = []
     section = None
-    for sec, _src, out, label in PAGES:
+    # A Portuguese twin (x.pt.html) lights up its English entry.
+    current_out = current_out.replace(".pt.html", ".html")
+    for sec, _src, out, label in nav_rows():
         if sec != section:
             if section is not None:
                 parts.append("</ul>")
@@ -727,7 +764,8 @@ def page_icon(current_out: str, prefix: str) -> str:
             f'decoding="async">')
 
 
-def page_html(title: str, body: str, toc, current_out: str, source_rel: str) -> str:
+def page_html(title: str, body: str, toc, current_out: str, source_rel: str,
+              lang: str = "en", alternates=None, description: str | None = None) -> str:
     depth = current_out.count("/")
     prefix = "../" * depth
     # "Maned · Maned" on the landing page reads like a bug, because it is one.
@@ -740,15 +778,22 @@ def page_html(title: str, body: str, toc, current_out: str, source_rel: str) -> 
             f'<li class="lv{level}"><a href="#{slug}">{text}</a></li>'
             for level, slug, text in toc
         )
-        toc_html = f'<nav class="toc"><h2>On this page</h2><ul>{items}</ul></nav>'
+        toc_html = (f'<nav class="toc"><h2>{UI[lang]["toc"]}</h2>'
+                    f'<ul>{items}</ul></nav>')
+    # hreflang twins: the same page in the other language (community pages).
+    alt_links = "".join(
+        f'\n<link rel="alternate" hreflang="{hl}" href="{html.escape(href, quote=True)}">'
+        for hl, href in (alternates or [])
+    )
+    desc = html.escape(description or SITE_TAGLINE)
 
     return f"""<!doctype html>
-<html lang="en">
+<html lang="{lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{page_title}</title>
-<meta name="description" content="{html.escape(SITE_TAGLINE)}">
+<meta name="description" content="{desc}">{alt_links}
 <link rel="stylesheet" href="{prefix}assets/site.css">
 <link rel="stylesheet" href="{prefix}assets/tokens.css">
 <link rel="icon" href="{prefix}assets/img/favicon.ico" sizes="any">
@@ -756,13 +801,13 @@ def page_html(title: str, body: str, toc, current_out: str, source_rel: str) -> 
 <link rel="apple-touch-icon" href="{prefix}assets/img/apple-touch-icon.png">
 <meta name="theme-color" content="#A95F2A">
 <meta property="og:title" content="{page_title}">
-<meta property="og:description" content="{SITE_TAGLINE}">
+<meta property="og:description" content="{desc}">
 <meta property="og:image" content="{SITE_URL}/assets/img/hero.png">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
-<a class="skip" href="#content">Skip to content</a>
+<a class="skip" href="#content">{UI[lang]["skip"]}</a>
 <input type="checkbox" id="nav-toggle" hidden>
 <header class="topbar">
   <label for="nav-toggle" class="burger" aria-label="Toggle navigation">☰</label>
@@ -781,8 +826,8 @@ def page_html(title: str, body: str, toc, current_out: str, source_rel: str) -> 
       <h1>{page_icon(current_out, prefix)}{html.escape(title)}</h1>
       {body}
       <footer class="src">© 2026 Fabiano Dicheti ·
-        Found a problem on this page?
-        <a href="https://github.com/FabianoDicheti/maned-lang-docs/issues">Open an issue</a></footer>
+        {UI[lang]["problem"]}
+        <a href="https://github.com/FabianoDicheti/maned-lang-docs/issues">{UI[lang]["issue"]}</a></footer>
     </article>
   </main>
   {toc_html}
@@ -888,6 +933,342 @@ def write_tokens_css(assets_dir: Path) -> None:
     )
 
 
+# ---------------------------------------------------------------------------
+# Community tutorials
+#
+# The one part of the site whose content is NOT in the workspace: the public
+# mirror owns tutorials/community/ (outside contributors send it pull
+# requests, see tools/sync_docs.sh), so its pages are discovered at build
+# time from tutorials/community/<project>/site.json - in the mirror and in the
+# Pages workflow, where that folder exists. Elsewhere pass --community DIR (a
+# checkout of the mirror's folder) to preview it; without one the section is
+# an empty index and the build still succeeds.
+#
+# Each project becomes two pages, community/<slug>.html (English) and
+# community/<slug>.pt.html (Brazilian Portuguese), linked by a language
+# switch, plus the index pair community/index(.pt).html. The contributors'
+# markdown is rendered as written; the header (credits, switch, summary,
+# diagram) and the screenshot gallery come from site.json.
+# ---------------------------------------------------------------------------
+
+MIRROR_REPO = "https://github.com/FabianoDicheti/maned-lang-docs"
+COMMUNITY_DIR = DOCS_DIR.parent / "tutorials" / "community"
+COMMUNITY_ROWS: list[tuple[str, str, str, str]] = []
+LANGS = (("en", "en", "English"), ("pt", "pt-BR", "Português"))
+COMMUNITY_TEXT = {
+    "en": {"title": "Community", "by": "By", "and": ", ",
+           "pr": "pull request #{n}", "commit": "commit {c}", "source": "Source",
+           "shots": "Screenshots", "empty": "No community tutorials yet.",
+           "lede": "Maned projects written by the community, each runnable from a fresh "
+                   "install, in English and Brazilian Portuguese. The screenshots and "
+                   "diagrams are from our own runs of each project.",
+           "write": "Write one: fork the docs repository, copy "
+                    "<code>tutorials/community/_template/</code> and open a pull request "
+                    "(<a href=\"{repo}/blob/main/CONTRIBUTING.md\">how</a>)."},
+    "pt": {"title": "Comunidade", "by": "Por", "and": ", ",
+           "pr": "pull request #{n}", "commit": "commit {c}", "source": "Código",
+           "shots": "Capturas de tela", "empty": "Ainda não há tutoriais da comunidade.",
+           "lede": "Projetos em Maned escritos pela comunidade, cada um executável a partir "
+                   "de uma instalação nova, em inglês e em português. As capturas de tela e "
+                   "os diagramas são das nossas próprias execuções de cada projeto.",
+           "write": "Escreva um: faça um fork do repositório da documentação, copie "
+                    "<code>tutorials/community/_template/</code> e abra um pull request "
+                    "(<a href=\"{repo}/blob/main/CONTRIBUTING.md\">como</a>)."},
+}
+
+
+def community_projects(root: Path) -> list[dict]:
+    """Every tutorials/community/<slug>/site.json, sorted by folder name."""
+    projects = []
+    if not root.is_dir():
+        return projects
+    for meta_file in sorted(root.glob("*/site.json")):
+        folder = meta_file.parent
+        if folder.name.startswith(("_", ".")):
+            continue
+        where = f"tutorials/community/{folder.name}/site.json"
+        try:
+            meta = json.loads(meta_file.read_text(encoding="utf-8"))
+        except ValueError as error:
+            raise BuildError(f"{where}: not valid JSON ({error})")
+        for key in ("title", "authors", "parts"):
+            if key not in meta:
+                raise BuildError(f"{where}: missing \"{key}\"")
+        base = (folder / meta.get("base", ".")).resolve()
+        for code, _hl, _name in LANGS:
+            parts = meta["parts"].get(code) or []
+            if not parts:
+                raise BuildError(f"{where}: \"parts\" has no \"{code}\" list")
+            for part in parts:
+                if not (base / part).is_file():
+                    raise BuildError(f"{where}: part '{part}' not found under {base}")
+        meta.update(slug=folder.name, folder=folder.resolve(), base=base, where=where)
+        projects.append(meta)
+    return projects
+
+
+def _loc(value, code: str) -> str:
+    """A {"en":..,"pt":..} field in one language (a plain string is both)."""
+    if isinstance(value, dict):
+        return value.get(code) or value.get("en") or ""
+    return value or ""
+
+
+def _page_out(slug: str, code: str) -> str:
+    return f"community/{slug}.html" if code == "en" else f"community/{slug}.pt.html"
+
+
+def _meta_asset(meta: dict, asset: str | None, out_dir: Path):
+    """An image named in site.json, as (URL relative to community/, file).
+
+    `assets/...` is one of the site's own images (our screenshots and
+    diagrams); anything else is a path inside the project folder - what a
+    contributor ships - copied next to the pages. None when it is missing."""
+    if not asset:
+        return None
+    if asset.startswith("assets/"):
+        path = SITE_DIR / asset
+        return ("../" + asset, path) if path.is_file() else None
+    path = (meta["folder"] / asset).resolve()
+    if not path.is_file() or not path.is_relative_to(meta["folder"]):
+        return None
+    dest = out_dir / "community" / meta["slug"] / "site" / asset
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(path, dest)
+    if path.suffix == ".png" and path.with_suffix(".webp").is_file():
+        shutil.copy(path.with_suffix(".webp"), dest.with_suffix(".webp"))
+    return f'{meta["slug"]}/site/{asset}', dest
+
+
+def _picture(found, alt: str, eager: bool = False) -> str:
+    """<picture> for a (url, file) pair, WebP first when a twin exists."""
+    url, path = found
+    size = png_size(path)
+    dims = f' width="{size[0]}" height="{size[1]}"' if size else ""
+    load = ' loading="eager"' if eager else ' loading="lazy"'
+    img = (f'<img src="{html.escape(url, quote=True)}" alt="{html.escape(alt, quote=True)}"'
+           f'{dims}{load} decoding="async">')
+    if url.endswith(".png") and path.with_suffix(".webp").is_file():
+        return (f'<picture><source srcset="{html.escape(url[:-4] + ".webp", quote=True)}" '
+                f'type="image/webp">{img}</picture>')
+    return f"<picture>{img}</picture>"
+
+
+def _byline(meta: dict, code: str) -> str:
+    people = COMMUNITY_TEXT[code]["and"].join(
+        f'<a href="https://github.com/{html.escape(login, quote=True)}">@{html.escape(login)}</a>'
+        for login in meta["authors"]
+    )
+    return f'{COMMUNITY_TEXT[code]["by"]} {people}'
+
+
+def _lang_switch(current: str, href_for) -> str:
+    links = []
+    for code, hl, name in LANGS:
+        cls = ' class="active" aria-current="page"' if code == current else ""
+        links.append(f'<a href="{html.escape(href_for(code), quote=True)}" hreflang="{hl}" '
+                     f'lang="{hl}"{cls}>{name}</a>')
+    return f'<nav class="lang-switch" aria-label="Language">{"".join(links)}</nav>'
+
+
+_RAW_IMG = re.compile(r'<img\s[^>]*?src="([^"]+)"[^>]*>', re.I)
+
+
+def _raw_images(text: str, part: Path) -> str:
+    """Contributors sometimes write <img src="..."> (GitHub renders it; this
+    site escapes raw HTML). Turn each into a markdown image when the file is
+    in the repository, and drop it when it is not - an image the repository
+    does not carry would be a broken box on the page."""
+    def swap(match: re.Match) -> str:
+        src = match.group(1)
+        if src.startswith(("http://", "https://")) or (part.parent / src).is_file():
+            alt = re.search(r'alt="([^"]*)"', match.group(0))
+            return f"![{alt.group(1) if alt else ''}]({src})"
+        return ""
+    return _RAW_IMG.sub(swap, text)
+
+
+def _demote(blocks):
+    """A later part's headings go one level down, so its # is an h2 of the page."""
+    out = []
+    for block in blocks:
+        if block[0] == "heading":
+            out.append(("heading", min(block[1] + 1, 6), block[2]))
+        else:
+            out.append(block)
+    return out
+
+
+def render_community_page(meta: dict, code: str, out_dir: Path, all_projects) -> str:
+    slug, base = meta["slug"], meta["base"]
+    out = _page_out(slug, code)
+    other = "pt" if code == "en" else "en"
+    parts = [(base / p).resolve() for p in meta["parts"][code]]
+    other_parts = [(base / p).resolve() for p in meta["parts"][other]]
+    repo_root = DOCS_DIR.parent.resolve()
+    folder = meta["folder"]
+    files_dir = out_dir / "community" / slug
+
+    def first_heading(path: Path) -> str | None:
+        for block in scan_blocks(path.read_text(encoding="utf-8")):
+            if block[0] == "heading":
+                return heading_slug(block[2])
+        return None
+
+    def github(path: Path) -> str | None:
+        for root in (folder.parent.parent.parent.resolve(), repo_root):
+            try:
+                rel = path.relative_to(root).as_posix()
+            except ValueError:
+                continue
+            kind = "tree" if path.is_dir() else "blob"
+            return f"{MIRROR_REPO}/{kind}/main/{rel}"
+        return None
+
+    def resolve_link(target: str, part: Path):
+        if target.startswith(("http://", "https://", "mailto:", "#")):
+            return target
+        path, _, anchor = target.partition("#")
+        if not path:
+            return target
+        resolved = (part.parent / path).resolve()
+        if resolved in parts:
+            return "#" + (anchor or (first_heading(resolved) or "content"))
+        if resolved in other_parts:
+            return f"{slug}.html" if other == "en" else f"{slug}.pt.html"
+        if resolved.exists():
+            return github(resolved)
+        return None
+
+    def resolve_image(asset: str, part: Path):
+        if asset.startswith(("http://", "https://")):
+            return asset, None
+        if asset.startswith("assets/"):
+            return "../" + asset, SITE_DIR / asset
+        resolved = (part.parent / asset).resolve()
+        if not resolved.is_file():
+            raise BuildError(f"{meta['where']}: image '{asset}' in {part.name} not found")
+        rel = resolved.relative_to(folder.parent.parent.parent.resolve()) \
+            if resolved.is_relative_to(folder.parent.parent.parent.resolve()) else Path(resolved.name)
+        dest = files_dir / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(resolved, dest)
+        if resolved.suffix == ".png" and resolved.with_suffix(".webp").is_file():
+            shutil.copy(resolved.with_suffix(".webp"), dest.with_suffix(".webp"))
+        return f"{slug}/{rel.as_posix()}", dest
+
+    # Render part by part (links resolve against each part's own folder), then
+    # stitch: one TOC, headings of later parts demoted.
+    src_key = f"community/{slug}/{code}"
+    BOOK_PAGES.add(src_key)
+    bodies, toc = [], []
+    state = {"images": 1}
+    for index, part in enumerate(parts):
+        blocks = scan_blocks(_raw_images(part.read_text(encoding="utf-8"), part))
+        if index:
+            blocks = _demote(blocks)
+        state["resolve_link"] = lambda t, part=part: resolve_link(t, part)
+        state["resolve_image"] = lambda a, part=part: resolve_image(a, part)
+        body, part_toc = render_blocks(blocks, src_key, extra_state=state)
+        bodies.append(body)
+        toc.extend(part_toc)
+
+    text = COMMUNITY_TEXT[code]
+    origin = ""
+    if meta.get("pr"):
+        origin = (f' · <a href="{MIRROR_REPO}/pull/{int(meta["pr"])}">'
+                  f'{text["pr"].format(n=int(meta["pr"]))}</a>')
+    elif meta.get("commit"):
+        commit = html.escape(str(meta["commit"]))
+        origin = (f' · <a href="{MIRROR_REPO}/commit/{commit}">'
+                  f'{text["commit"].format(c=commit)}</a>')
+    source = github(folder) or MIRROR_REPO
+    head = [
+        '<header class="community-head">',
+        _lang_switch(code, lambda c: f"{slug}.html" if c == "en" else f"{slug}.pt.html"),
+        f'<p class="byline">{_byline(meta, code)}{origin}</p>',
+    ]
+    summary = _loc(meta.get("summary"), code)
+    if summary:
+        head.append(f'<p class="lede">{html.escape(summary)}</p>')
+    head.append(f'<p class="source">{text["source"]}: <a href="{source}">'
+                f'tutorials/community/{html.escape(slug)}</a></p>')
+    head.append("</header>")
+    diagram = meta.get("diagram") or {}
+    found = _meta_asset(meta, diagram.get("src"), out_dir)
+    if found:
+        alt = _loc(diagram.get("alt"), code)
+        head.append(f'<figure class="illus wide">{_picture(found, alt, eager=True)}</figure>')
+
+    gallery = ""
+    shots = [(s, _meta_asset(meta, s.get("src"), out_dir)) for s in meta.get("shots", [])]
+    shots = [(s, f) for s, f in shots if f]
+    if shots:
+        items = "".join(
+            f'<figure><a href="{html.escape(f[0], quote=True)}">'
+            f'{_picture(f, _loc(s.get("caption"), code))}</a>'
+            f'<figcaption>{html.escape(_loc(s.get("caption"), code))}</figcaption></figure>'
+            for s, f in shots
+        )
+        shots_slug = "screenshots" if code == "en" else "capturas"
+        gallery = (f'<h2 id="{shots_slug}">{text["shots"]}'
+                   f'<a class="anchor" href="#{shots_slug}" aria-label="Link to this section">#</a></h2>'
+                   f'<div class="gallery">{items}</div>')
+        toc.append((2, shots_slug, text["shots"]))
+
+    body = "\n".join(head) + "\n" + "\n".join(bodies) + "\n" + gallery
+    toc = [entry for entry in toc if entry[0] == 2]
+    alternates = [(hl, f"{SITE_URL}/{_page_out(slug, c)}") for c, hl, _ in LANGS]
+    return page_html(_loc(meta["title"], code), body, toc, out, src_key,
+                     lang=dict((c, hl) for c, hl, _ in LANGS)[code],
+                     alternates=alternates, description=summary or None)
+
+
+def render_community_index(projects, code: str, out_dir: Path) -> str:
+    text = COMMUNITY_TEXT[code]
+    tiles = []
+    for meta in projects:
+        href = f'{meta["slug"]}.html' if code == "en" else f'{meta["slug"]}.pt.html'
+        title = html.escape(_loc(meta["title"], code))
+        summary = _loc(meta.get("summary"), code)
+        thumb = ""
+        found = _meta_asset(meta, meta.get("thumb"), out_dir)
+        if found:
+            thumb = (f'<a class="tile-thumb" href="{href}" tabindex="-1" aria-hidden="true">'
+                     f'{_picture(found, "")}</a>')
+        tiles.append(
+            f'<li class="tile"><div class="tile-text">'
+            f'<h2 class="tile-title"><a href="{href}">{title}</a></h2>'
+            f'<p class="byline">{_byline(meta, code)}</p>'
+            + (f'<p class="tile-summary">{html.escape(summary)}</p>' if summary else "")
+            + f"</div>{thumb}</li>"
+        )
+    listing = (f'<ul class="tiles">{"".join(tiles)}</ul>' if tiles
+               else f'<p>{text["empty"]}</p>')
+    body = (_lang_switch(code, lambda c: "index.html" if c == "en" else "index.pt.html")
+            + f'<p class="lede">{text["lede"]}</p>' + listing
+            + f'<p class="community-cta">{text["write"].format(repo=MIRROR_REPO)}</p>')
+    out = "community/index.html" if code == "en" else "community/index.pt.html"
+    alternates = [("en", f"{SITE_URL}/community/index.html"),
+                  ("pt-BR", f"{SITE_URL}/community/index.pt.html")]
+    return page_html(text["title"], body, [], out, "community/index",
+                     lang="en" if code == "en" else "pt-BR", alternates=alternates)
+
+
+def build_community(out_dir: Path, projects) -> int:
+    count = 0
+    for code, _hl, _name in LANGS:
+        target = out_dir / ("community/index.html" if code == "en" else "community/index.pt.html")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(render_community_index(projects, code, out_dir), encoding="utf-8")
+        count += 1
+        for meta in projects:
+            page = render_community_page(meta, code, out_dir, projects)
+            (out_dir / _page_out(meta["slug"], code)).write_text(page, encoding="utf-8")
+            count += 1
+    return count
+
+
 def build(out_dir: Path) -> int:
     if out_dir.exists():
         shutil.rmtree(out_dir)
@@ -899,6 +1280,12 @@ def build(out_dir: Path) -> int:
             "PAGES names files that do not exist:\n        "
             + "\n        ".join(missing)
         )
+
+    projects = community_projects(COMMUNITY_DIR)
+    COMMUNITY_ROWS[:] = [("Community", "", "community/index.html", "All community tutorials")] + [
+        ("Community", "", _page_out(m["slug"], "en"), _loc(m["title"], "en")) for m in projects
+    ]
+    OUTPUTS.update(row[2] for row in COMMUNITY_ROWS)
 
     for _section, src, out, _label in PAGES:
         source = DOCS_DIR / src
@@ -920,8 +1307,12 @@ def build(out_dir: Path) -> int:
     # drift this build is organised to avoid.
     write_tokens_css(out_dir / "assets")
 
+    # After the assets copy: a community page writes its own images into
+    # community/<slug>/, which the copytree above would not touch anyway.
+    count = build_community(out_dir, projects)
+
     (out_dir / ".nojekyll").write_text("")
-    return len(PAGES)
+    return len(PAGES) + count
 
 
 def main() -> None:
@@ -946,7 +1337,17 @@ def main() -> None:
              "is the allowlist tools/sync_docs.sh copies, so the two cannot "
              "disagree about what is public",
     )
+    parser.add_argument(
+        "--community",
+        metavar="DIR",
+        help="the tutorials/community folder to render the Community section "
+             "from (default: tutorials/community next to docs/, which exists "
+             "in the public mirror)",
+    )
     args = parser.parse_args()
+    if args.community:
+        global COMMUNITY_DIR
+        COMMUNITY_DIR = Path(args.community).resolve()
 
     if args.list_sources:
         for _section, src, _out, _label in PAGES:

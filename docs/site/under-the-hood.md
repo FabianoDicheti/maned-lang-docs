@@ -19,6 +19,30 @@ p bias elemwise_add s =
 s relu        result =
 ```
 
+Those three lines are the body of a flow. As a complete program, `layer.mnd`:
+
+```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
+in::x = [[1,2],[3,4]];
+in::w = [[5,6],[7,8]];
+in::bias = [[0,0],[-100,0]];
+
+calc::lambda_flow layer(x, w, bias) {
+    x w matmul    p =
+    p bias elemwise_add s =
+    s relu        result =
+} return result;
+```
+
+```text
+$ maned-run layer.mnd
+flow 'layer' outputs:
+result : [2x2] = [19, 22, 0, 50]
+```
+
 Each binding names a value; each operation consumes values and produces one.
 Written out, that is a graph with three nodes and no ambiguity about what
 depends on what. There is no precedence to resolve and no parenthesis to
@@ -69,9 +93,36 @@ checks your flow against *that* worker's number. It refuses with the measured
 figure rather than truncating:
 
 ```text
-flow 'wide' compiles to 312 values, but the target register file has 256
-slots (ABI v1 RF_SLOTS); split the flow or reduce intermediates
+flow 'wide' compiles to 4200 values, but the target register file has 4096 slots (ABI v2 RF_SLOTS); split the flow or reduce intermediates
 ```
+
+Against an ABI v1 worker the same message names 256 slots. To see it, generate
+a flow that is one chain of 4,199 additions — too long to type, so a short
+script writes it. Save as `gen_wide.py`, set `host` to your worker:
+
+```python
+#!/usr/bin/env python3
+"""Write wide.mnd: one routed flow whose 4,199 chained adds need 4,200 registers."""
+N = 4200
+lines = ["mnd::quantmax=1000;", "mnd::quantmin=-1000;", "mnd::quantres=0;", "",
+         "in::x = [[1,2],[3,4]];", "",
+         "device::bark {", '    host = "192.0.2.10";', "    port = 4780;",
+         '    user = "maned";', '    pass = env("BARK_PASS");', "}", "",
+         "calc::lambda_flow wide(x) @device(bark) {"]
+prev = "x"
+for i in range(1, N):
+    lines.append(f"    {prev} x elemwise_add v{i} =")
+    prev = f"v{i}"
+lines.append(f"}} return {prev};")
+open("wide.mnd", "w").write("\n".join(lines) + "\n")
+print("wrote wide.mnd")
+```
+
+![A terminal: python3 gen_wide.py writes wide.mnd; maned-lint wide.mnd reports error ELIMIT, flow wide compiles to 4200 values but the target register file has 4096 slots (ABI v2 RF_SLOTS); maned-run wide.mnd reports the same refusal](assets/img/screens/under-the-hood/register-limit.png "The register-file limit, caught by the linter on the laptop and by maned-run before anything is sent to the worker.")
+
+The 4,200 are the parameter `x` plus 4,199 results. Remove the
+`@device(bark)` decorator and the same flow runs locally, where the limit does
+not apply.
 
 Helper flows are inlined at their call sites before this count, so a flow that
 calls three helpers is measured as one graph — which is the graph that
@@ -142,7 +193,26 @@ same program at different speeds.
 
 **Overflow is defined, not undefined.** Integer results wrap at 32 bits, and
 every target wraps the same way. `--trap-overflow` turns a wrap into an error
-naming the value, for when you want to find one rather than tolerate it.
+naming the value, for when you want to find one rather than tolerate it. Two
+values of two billion, `wrap.mnd`:
+
+```mnd
+mnd::quantmax=2147483647;
+mnd::quantmin=-2147483648;
+mnd::quantres=0;
+
+in::a = [[2000000000, 1]];
+in::b = [[2000000000, 1]];
+
+calc::lambda_flow sum(a, b) {
+    a b elemwise_add s =
+} return s;
+```
+
+![A terminal: maned-run wrap.mnd prints s 1x2 = -294967296, 2; with --trap-overflow it prints an overflow trap: op elemwise_add element 0 is 4000000000, outside int32, on a worker this wraps mod 2^32 silently](assets/img/screens/under-the-hood/trap-overflow.png "4,000,000,000 wraps to -294,967,296 on every target. --trap-overflow stops at the operation that wrapped instead.")
+
+The trap applies to flows that run locally; a routed flow refuses the flag,
+because a worker wraps by contract and has nothing to trap.
 
 **Even the float boundary is deterministic.** The one place floats enter —
 converting a weight file with [`tensor::pack`](packed-weights.html) — runs its

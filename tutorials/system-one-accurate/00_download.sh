@@ -14,6 +14,8 @@
 #        work/nli-spm.model             the NLI worker's tokenizer model (mDeBERTa-v3, 4 MB, MIT,
 #                                       from Hugging Face): nli/nli_lane.py tokenizes the
 #                                       (text, hypothesis) pairs with it
+#        work/mdeberta-nli.int32.dqt    the NLI model as exact integers (909 MB; only needed
+#                                       by 00_provision_nli.mnd, once per NLI worker)
 # Every download is checked against its published sha256 before it is kept.
 # ============================================================================
 . "$(dirname "$0")/_common.sh"
@@ -36,7 +38,8 @@ fetch xlm-stats.dqt           "$REL/xlm-stats.dqt"           9a20130ca72b7ecacaf
 fetch nli-spm.model           "$HF_NLI/spm.model"            13c8d666d62a7bc4ac8f040aab68e942c861f93303156cc28f5c7e885d86d6e3
 if [ "${WITH_WEIGHTS:-0}" = 1 ]; then
   fetch xlmr-large.int32.dqt  "$REL/xlmr-large.int32.dqt"    d84e81a8da7b8898713d3a4861091c1961210a82b71f5fa99b9f8730ad5d9dd7
+  fetch mdeberta-nli.int32.dqt "$REL/mdeberta-nli.int32.dqt" "$(cat nli/model_nli.sha256)"
 else
-  echo "work/xlmr-large.int32.dqt: skipped (WITH_WEIGHTS=1 fetches it; only 00_provision.mnd needs it)"
+  echo "work/xlmr-large.int32.dqt, work/mdeberta-nli.int32.dqt: skipped (WITH_WEIGHTS=1 fetches them; only the two provision programs need them)"
 fi
 echo "download done"

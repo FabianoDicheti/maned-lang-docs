@@ -36,50 +36,33 @@ cleanup() {   # keeps the script's own exit status, not a killed server's
   exit "$status"
 }
 trap cleanup EXIT
-cp features.mnd pca.mnd check/expected.dqt "$WORK"
-cd "$WORK"
+# The project as a reader has it, and the commands exactly as the page gives them,
+# run from its work/ folder.
+mkdir -p "$WORK/proj/check" "$WORK/proj/work"
+cp features.mnd pca.mnd gray.mnd "$WORK/proj"
+cp check/expected.dqt "$WORK/proj/check"
+cd "$WORK/proj/work"
 
 # One image through features.mnd, then all eleven.
+"$MANED_RUN" ../gray.mnd > /dev/null
+"$MANED_RUN" ../features.mnd --in "gray=128x128:$(paste -sd, gray.csv)" > "$OUT/features_one.txt"
 : > rows.csv
-i=0
-while [ "$i" -lt 11 ]; do
-  sed "s|^in::gray = csv();.*|in::gray = dqt(\"expected.dqt\", \"img$i\");|" features.mnd > one.mnd
-  if [ "$i" = 0 ]; then
-    "$MANED_RUN" one.mnd > "$OUT/features_one.txt"
-  else
-    "$MANED_RUN" one.mnd > /dev/null
-  fi
+for i in 0 1 2 3 4 5 6 7 8 9 10; do
+  sed "s/\"img0\"/\"img$i\"/" ../gray.mnd > one.mnd
+  "$MANED_RUN" one.mnd > /dev/null
+  "$MANED_RUN" ../features.mnd --in "gray=128x128:$(paste -sd, gray.csv)" > /dev/null
   cat row.csv >> rows.csv
-  i=$((i + 1))
 done
+"$MANED_RUN" ../pca.mnd --in "x=11x54:$(paste -sd, rows.csv)" > "$OUT/pca_run.txt"
 
-# pca.mnd reads decimals; the features are integers x1000.
-awk -F, '{ for (k = 1; k <= NF; k++) printf "%.3f%s", $k / 1000, (k < NF ? "," : "\n") }' \
-  rows.csv > x.csv
-sed 's|^in::x = csv();.*|in::x = csv("x.csv");|' pca.mnd > one.mnd
-"$MANED_RUN" one.mnd > "$OUT/pca_run.txt"
+# The request bodies for the HTTP services, as the page builds them.
+"$MANED_RUN" ../gray.mnd > /dev/null
+printf '{"gray": [%s]}' "$(sed 's/.*/[&]/' gray.csv | paste -sd, -)" > gray.json
+awk -F, '{ printf "%s[", (NR > 1 ? "," : "{\"x\": ["); for (k = 1; k <= NF; k++) printf "%.3f%s", $k / 1000, (k < NF ? "," : "]") } END { print "]}" }' rows.csv > x.json
 
-# The same two programs as HTTP services, as the page calls them.
-cat > gray.mnd <<'E'
-mnd::quantmax=2000000000;
-mnd::quantmin=-2000000000;
-mnd::quantres=0;
-in::g = dqt("expected.dqt", "img0");
-calc::lambda_flow f(g) {
-    g 1 scalar_mul gray =
-} return gray;
-out::gray = csv("gray.csv");
-E
-"$MANED_RUN" gray.mnd > /dev/null
-awk 'BEGIN { printf "{\"gray\": [" } { printf "%s[%s]", (NR > 1 ? "," : ""), $0 } END { print "]}" }' \
-  gray.csv > gray.json
-awk 'BEGIN { printf "{\"x\": [" } { printf "%s[%s]", (NR > 1 ? "," : ""), $0 } END { print "]}" }' \
-  x.csv > x.json
-
-cp "$HERE/features.mnd" "$HERE/pca.mnd" .
-"$MANED_SERVE" features.mnd --port 8090 > features.log 2>&1 &
+"$MANED_SERVE" ../features.mnd --port 8090 > features.log 2>&1 &
 FEATURES_PID=$!
-"$MANED_SERVE" pca.mnd --port 8091 > pca.log 2>&1 &
+"$MANED_SERVE" ../pca.mnd --port 8091 > pca.log 2>&1 &
 PCA_PID=$!
 tries=0
 until curl -s -m 1 localhost:8090/health > /dev/null && curl -s -m 1 localhost:8091/health > /dev/null; do

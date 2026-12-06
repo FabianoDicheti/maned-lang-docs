@@ -27,8 +27,9 @@ that never writes a label the two teachers dispute.
 1. **Two workers.** Tutorial parts 1 and 2 of the speed edition: a spare x86
    computer booted from the `maned-xlm` USB image, the XLM-R model provisioned
    onto its disk; its address and login go in `~/.config/maned/xlm.env` (mode
-   600): `XLM_USER`, `XLM_PASS`, `S1_WORKER_HOST`. A second computer (or the
-   same stick family) serving the NLI model `maned-nli-bark`; its address goes
+   600): `XLM_USER`, `XLM_PASS`, `S1_WORKER_HOST`. A second computer booted
+   from the `maned-nli-usb.img` release image (6 GB of RAM is enough), the NLI
+   model provisioned onto its disk with `00_provision_nli.mnd`; its address goes
    in `~/.config/maned/nli.env` as `S1_NLI_HOST`, with `NLI_USER` / `NLI_PASS`
    when its login differs. The programs read the XLM login with `env()`;
    `nli/nli_lane.py` reads the NLI one.
@@ -39,8 +40,9 @@ that never writes a label the two teachers dispute.
 
 ```sh
 . ~/.config/maned/xlm.env; . ~/.config/maned/nli.env
-./00_download.sh                                   # tokenizer models, xlm-stats.dqt, the model as integers
+WITH_WEIGHTS=1 ./00_download.sh                    # tokenizer models, xlm-stats.dqt, both models as integers
 maned-run 00_provision.mnd                         # once per XLM-R worker
+maned-run 00_provision_nli.mnd                     # once per NLI worker
 ./00_setup.sh                                      # both memories, empty
 ./04_query.sh "Our servers crashed again, customers cannot log in." urgent later careful
 python3 consumers/python/decide.py                 # the three demo questions
@@ -54,6 +56,7 @@ maned-serve 01_lookup.mnd --port 8787 &            # the known-text cache as a s
 | file | what |
 |---|---|
 | `00_provision.mnd`, `00_embed_check.mnd` | stream the XLM-R model to the worker; one sentence through it |
+| `00_provision_nli.mnd` | stream the NLI model (mDeBERTa-v3, 909 MB) to the second worker |
 | `00_init_memory.mnd`, `00_init_protos.mnd`, `00_setup.sh` | the two empty memories: `counts [4096,32]` + `ntexts [1,32]`, and `sum [32,256]` + `n [1,32]` |
 | `01_lookup.mnd` | the fast lane: is this text KNOWN? One file for `maned-run`, `maned-serve` and the bindings |
 | `02_label_embed.mnd` | a label description to its 256-d unit vector, once, on the worker |

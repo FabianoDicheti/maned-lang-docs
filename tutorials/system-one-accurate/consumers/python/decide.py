@@ -278,6 +278,34 @@ def show_pending():
         print("\t".join(r.split("\t")[:5]))
 
 
+def pending():
+    """the held answers (work/pending.tsv) as dicts, for a UI: teacher, margin, judge, candidates, text"""
+    out = []
+    for r in lines("work/pending.tsv"):
+        f = r.split("\t")
+        if len(f) >= 5:
+            out.append({"teacher": f[0], "margin": int(f[1]), "judge": f[2], "candidates": f[3].split("|"), "text": f[4]})
+    return out
+
+
+def resolve_text(text, name=None):
+    """learn one held answer by its text (name None = the teacher's label) and drop the rows
+    asking that same question; the same text held under other candidates stays queued.
+    Returns the label learned, or None when no held question offers it"""
+    rows = [r.split("\t") for r in lines("work/pending.tsv")]
+    hit = [f for f in rows if f[4:5] == [text] and (name is None or name in f[3].split("|"))]
+    if not hit:
+        return None
+    name = name or hit[0][0]
+    same = lambda f: f[4:5] == [text] and f[3] == hit[0][3]
+    vec = hit[0][5] if len(hit[0]) > 5 and hit[0][5] else None
+    open("work/q/text.txt", "w", encoding="utf-8").write(text + "\n")
+    record_both(name, vec or ZERO_VEC)
+    kept = ["\t".join(f) for f in rows if not same(f)]
+    open("work/pending.tsv", "w", encoding="utf-8").write("".join(x + "\n" for x in kept))
+    return name
+
+
 def resolve(args):
     """learn the held answers. `--resolve` confirms each one; `--resolve accept` takes the
     teacher's label for every row without asking. A corrected label, or `s` to skip, is read

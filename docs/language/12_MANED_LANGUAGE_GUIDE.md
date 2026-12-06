@@ -25,7 +25,11 @@ this guide uses one or more status labels:
 “Parser” is not the same as “runnable.” When learning, begin with examples marked
 **Local runtime**, then use broader features when working on their backend.
 Short flow-only snippets below assume the required quantization header shown in
-the complete examples.
+the complete examples. A block that starts with the `mnd::` header is a
+complete program: save it to a file and run `maned-run FILE`. A block without
+the header is a fragment that shows syntax and does not run on its own; where
+a fragment teaches something you will want to run, a complete program follows
+it. Every output in this guide comes from `maned-run` 0.4.3.
 
 ## 2. The central idea: postfix computation
 
@@ -96,15 +100,33 @@ Every program begins with quantization declarations. A named `lambda_flow`
 declares its inputs, body, and returned bindings. Statements end with a newline
 or semicolon. Comments start with `#`.
 
-Run it after building:
+Save it as `program.mnd` and run it, supplying the three parameters on the
+command line:
 
 ```bash
-./maned-run program.mnd \
+maned-run program.mnd \
   --flow add_and_scale \
   --in a=3 --in b=4 --in scale=2
 ```
 
-Expected value: `14`.
+```text
+flow 'add_and_scale' outputs:
+result : scalar = 14
+```
+
+`--flow NAME` picks the flow to run (without it, every top-level flow runs);
+`--in NAME=VALUE` binds one parameter. A flow parameter with no value from
+`--in`, from an `in::` line, or from an earlier flow stops the run:
+
+```text
+$ maned-run program.mnd
+error: flow 'add_and_scale': parameter 'a' has no value: pass --in a=... or produce it from an earlier flow
+```
+
+![Terminal: cat program.mnd shows the quantization header and the add_and_scale flow; maned-run program.mnd with --flow add_and_scale and --in a=3, b=4, scale=2 prints result : scalar = 14; maned-run program.mnd with no inputs fails with parameter 'a' has no value](assets/img/screens/language/first-program.png "The first complete program: run with its inputs, and without them.")
+
+Leave the three `mnd::` lines out and the file does not parse at all:
+`parse error [1:1] program must start with a quantization directive`.
 
 ## 4. Directives and program configuration
 
@@ -258,6 +280,9 @@ A eigendecomp w =                     # eigenvalues only, [n,1]
 A {scale: 1000000} eigendecomp w, V = # and the unit eigenvectors, [n,n] as columns
 ```
 
+The complete program below runs both, together with the `fft2d` and `log`
+forms from the next section.
+
 `A` must be symmetric, of order at most 1024; anything else refuses by name.
 Eigenvalues come largest first, in `A`'s own scale, rounded to integers, so scale
 `A` up first if the small ones matter. One too wide for int32 refuses. `V` is at
@@ -292,6 +317,42 @@ element index: to floor one instead, `clip` first, as in `{lo: 1, hi: 2000000000
 Neither uses floating point, so a given input produces the same bits on arm64 and
 x86_64. Neither has a worker opcode. `fft` and `ifft` still refuse.
 
+All four forms in one program:
+
+```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
+in::A = [[2,1],[1,2]];                  # symmetric, eigenvalues 3 and 1
+in::x = [[1,2],[3,4]];
+in::m = [[1,10],[100,1000]];
+
+calc::lambda_flow spectral(A, x, m) {
+    A eigendecomp w =                     # eigenvalues only, [n,1]
+    A {scale: 1000000} eigendecomp w2, V = # and the unit eigenvectors, [n,n] as columns
+    x fft2d re, im, mag =                 # all three parts, each [h,w]
+    x {part: 2, scale: 256} fft2d mag256 =   # one part, here |X| * 256
+    m {scale: 20000} log y =              # ln(m) * 20000, at quantres 0
+} return w, V, re, im, mag, mag256, y;
+```
+
+```text
+flow 'spectral' outputs:
+w : [2x1] = [3, 1]
+V : [2x2] = [707107, 707107, 707107, -707107]
+re : [2x2] = [10, -2, -4, 0]
+im : [2x2] = [0, 0, 0, 0]
+mag : [2x2] = [10, 2, 4, 0]
+mag256 : [2x2] = [2560, 512, 1024, 0]
+y : [2x2] = [0, 46052, 92103, 138155]
+```
+
+`w` holds the eigenvalues 3 and 1, largest first. The columns of `V` are the
+eigenvectors `(1, 1)/√2` and `(1, −1)/√2` at scale 10⁶. `re[0,0] = 10` is the
+DC bin, the sum of `x`. `y` is `ln(1)`, `ln(10)`, `ln(100)` and `ln(1000)`
+times 20000: `46052` is 2.3026 × 20000.
+
 ### Tensor constructors
 
 Eleven host-side constructors build tensors in `in::` initializer position
@@ -308,8 +369,14 @@ in::rd = 4 4 random;           # deterministic fill, [0, 100); see below
 in::b  = 5 1 1 9 band;         # n lower upper fill
 in::t  = 5 1 2 3 tridiag;      # n sub diag super
 in::sp = [4, 1] from_spectrum; # eigenvalues -> matrix with that spectrum
-in::sy = { rows: 4, cols: 4, symmetric: true } synth;  # properties -> matrix
+in::sy = { rows: 4, cols: 4, is_symmetric: true } synth;  # properties -> matrix
 ```
+
+These are `in::` lines only; to print them, add the header and a flow that
+returns them. The [Linear algebra](../site/linear-algebra.md) page has that
+complete program and its output. `synth` takes the profiler's property names
+(`is_symmetric`, not `symmetric`) and refuses an unknown key by listing the
+valid ones.
 
 **`random` is deterministic, and each call site is its own stream.** There is
 no entropy anywhere: the same program produces the same tensors on every
@@ -377,14 +444,20 @@ calc::lambda_flow layer(x, w, bias) {
 } return result;
 ```
 
-Status: **Local runtime**. For `x` and `w` shaped `2x2`:
+Status: **Local runtime**. For `x` and `w` shaped `2x2` (`2x2:1,2,3,4` is a
+2×2 tensor, values in row-major order):
 
 ```bash
-./maned-run layer.mnd \
+maned-run layer.mnd \
   --flow layer \
   --in x=2x2:1,2,3,4 \
   --in w=2x2:5,6,7,8 \
   --in bias=2x2:0,0,-100,0
+```
+
+```text
+flow 'layer' outputs:
+result : [2x2] = [19, 22, 0, 50]
 ```
 
 The values move through these shapes:
@@ -428,6 +501,10 @@ bindings when a longer stack sequence would be difficult to review.
 Clock sections make logical stages explicit:
 
 ```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
 calc::lambda_flow staged(a, b, c, d) {
     @clock(1):
     a b add left =
@@ -435,6 +512,12 @@ calc::lambda_flow staged(a, b, c, d) {
     @clock(2):
     left right add result =
 } return result;
+```
+
+```text
+$ maned-run staged.mnd --in a=1 --in b=2 --in c=3 --in d=4
+flow 'staged' outputs:
+result : scalar = 15
 ```
 
 Status: **Local runtime** for this operation set. Clock 2 depends on values
@@ -448,6 +531,13 @@ the callee's param count, and definition order does not matter (the flow table
 is pre-scanned):
 
 ```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
+in::x = [[10,20],[30,40]];
+in::y = [[99, 1],[ 7,77]];
+
 calc::lambda_flow helper(a, b) {
     a b elemwise_add s =
 } return s;
@@ -455,6 +545,12 @@ calc::lambda_flow helper(a, b) {
 calc::lambda_flow top(x, y) {
     x y helper r =
 } return r;
+```
+
+```text
+$ maned-run helper.mnd
+flow 'top' outputs:
+r : [2x2] = [109, 21, 37, 117]
 ```
 
 The decided v1 semantics (see RPN_SYNTAX_SPECIFICATION §11 for the full text):
@@ -478,7 +574,8 @@ The decided v1 semantics (see RPN_SYNTAX_SPECIFICATION §11 for the full text):
   } return out;
   ```
 
-  computes `W⁵·h`. The compiler warns if a returned position threads a param
+  computes `W⁵·h` (the [Lambda calculus](../site/lambda-calculus.md) page
+  runs it as a complete program). The compiler warns if a returned position threads a param
   through unchanged (that output would equal the initial input).
 - **One namespace, shadowing is an error**: a param or assignment target named
   like a flow, or any name matching a reserved word, is a redefinition error.
@@ -494,12 +591,24 @@ recursion; lint W007 for an ignored `@device`.
 A loop whose trip count is known at compile time, expanded by the parser:
 
 ```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
 calc::lambda_flow train(w) {
     repeat(5):
       w 2 mul w =
     end
 } return w;
 ```
+
+```text
+$ maned-run train.mnd --in w=3
+flow 'train' outputs:
+w : scalar = 96
+```
+
+Five doublings of 3: 3·2⁵ = 96.
 
 - `n` is a literal in **1..256** — the macro-expansion bound `@unroll`
   carries. It is deliberately a *different* limit from the IR value budget
@@ -531,6 +640,10 @@ calc::ml::linear_regression fit(X, y) {
 
 out::model = model("house.mnm");
 ```
+
+That block shows the shape of the construct; it needs a header and data for
+`X` and `y` to run. The complete program follows under
+[Reading the fit loss](#reading-the-fit-loss).
 
 The braces hold **hyperparameters**, not RPN statements. Values are
 integers in the scaled domain (`lr: 50` at `quantres=3` means 0.05 — a
@@ -566,13 +679,37 @@ the data's scale.
 Name a third return and that scale arrives as a value, so nothing has to
 assume the rule:
 
+`fit.mnd` trains on eight samples of `y = 2·x1 − x2 + 3` and saves the model:
+
 ```mnd
+mnd::quantmax=100;
+mnd::quantmin=-100;
+mnd::quantres=2;
+
+# 8 samples of y = 2*x1 - x2 + 3, at quantres 2 (100 means 1.00)
+in::X = [[100,200],[200,100],[300,500],[400,200],[500,800],[600,300],[0,100],[200,700]];
+in::y = [[300],[600],[400],[900],[500],[1200],[200],[0]];
+
 calc::ml::linear_regression fit(X, y) {
     iters: 400, lr: 5, features: 2
 } return model, loss, loss_scale, loss_before;
-# at quantres=2:  loss = 16, loss_scale = 4, loss_before = 393750
-#                 i.e. 0.0016, reported at 10^4, down from 39.375
+
+out::model = model("house.mnm");
 ```
+
+```text
+$ maned-run fit.mnd
+flow 'fit' outputs:
+model : [15] = [1296974925, 1, 1, 2, 2, 1, 3, 7, 377, -251, 512, 287, 362, 189, 254]
+loss : [1] = [16]
+loss_scale : [1] = [4]
+loss_before : [1] = [393750]
+out::model -> house.mnm
+```
+
+`loss = 16` at `loss_scale = 4` is 0.0016, down from `loss_before` = 39.375.
+`model` is the fitted model as one integer vector (described below); `out::`
+wrote it to `house.mnm`.
 
 **`loss_before` is how you tell a converged fit from a stalled one.** Only the
 final loss is otherwise visible, so a fit that stopped improving immediately
@@ -661,6 +798,10 @@ little-endian int64 slots + checksum, never quantizer-encoded). Inference
 is the `ml_predict` op:
 
 ```mnd
+mnd::quantmax=100;
+mnd::quantmin=-100;
+mnd::quantres=2;
+
 in::model = model("house.mnm");
 in::Xn    = csv("new.csv");
 
@@ -668,6 +809,24 @@ calc::lambda_flow run(model, Xn) {
     model Xn ml_predict yhat =
 } return yhat;
 ```
+
+With `house.mnm` from `fit.mnd` above and three new rows in `new.csv` (plain
+decimal numbers; the reader scales them by the program's `quantres`):
+
+```text
+$ cat new.csv
+1,1
+3,1
+0,5
+$ maned-run predict.mnd
+flow 'run' outputs:
+yhat : [3x1] = [401, 793, -192]
+```
+
+The true values are 4.00, 8.00 and −2.00; the predictions are 4.01, 7.93 and
+−1.92.
+
+![Terminal: maned-run fit.mnd prints the 15-slot model vector, loss 16, loss_scale 4, loss_before 393750 and out::model -> house.mnm; cat new.csv shows three rows; maned-run predict.mnd prints yhat [3x1] = [401, 793, -192]](assets/img/screens/language/ml-fit-predict.png "Fit a linear regression, save the model, and predict new rows from the saved file in a second program.")
 
 `ml_predict` applies the model's recorded standardization, refuses a
 `quantres` mismatch, and returns: scale-q predictions (linear), scale-q
@@ -724,6 +883,13 @@ suggestion (the old "unknown names are accepted as user decorators"
 loophole is closed — gap_003).
 
 ```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
+in::x       = [[1,2],[3,4]];
+in::weights = [[5,6],[7,8]];
+
 @autodiff
 calc::lambda_flow network(x, weights) {
     @tile {tile_m: 2, tile_n: 2, tile_k: 2}
@@ -731,8 +897,17 @@ calc::lambda_flow network(x, weights) {
 } return output;
 ```
 
-This parses and runs; the two inert decorators each draw a W012 note so the
-no-op is visible.
+This parses and runs; the two inert decorators each draw a W012 note from
+`maned-lint` so the no-op is visible:
+
+```text
+$ maned-run deco.mnd
+flow 'network' outputs:
+output : [2x2] = [19, 22, 43, 50]
+$ maned-lint deco.mnd
+deco.mnd:8:1: warning[W012]: @autodiff is recognized but has no effect yet - the decorator is registered but not implemented
+deco.mnd:10:5: warning[W012]: @tile is recognized but has no effect yet - the decorator is registered but not implemented
+```
 
 Object parameters use `{key: value}` and may contain literals, identifiers,
 tuples, tensors, and lists. Duplicate keys produce lint warnings.
@@ -757,7 +932,7 @@ until a campaign needs it):
 | Combinator | State |
 |---|---|
 | `identity`, `kestrel`, `kite`, `compose` | **Internal-only** — implemented as evaluator terms, reachable from `.mnd` only where the lambda evaluator is engaged; statement-context use errors "not reachable from this context" |
-| `mockingbird`, `bluebird`, `cardinal`, `starling`, `thrush`, `warbler`, `owl`, `bluebird_prime`, `blackbird`, `psi`, `phoenix`, `vireo` | **Reserved** — no implementation anywhere; statement use errors "reserved but has no implementation" (lang_058) |
+| `mockingbird`, `bluebird`, `cardinal`, `starling`, `thrush`, `warbler`, `owl`, `bluebird_prime`, `blackbird`, `psi`, `phoenix`, `vireo` | **Reserved** — no implementation anywhere; statement use errors "reserved but has no implementation" (lang_058). Inside a flow body every combinator name, implemented or reserved, errors "in a flow body is not executable yet … Use the postfix stack-op spelling instead" |
 | `ycombinator` | **Reserved, and cannot become a term** under the strict evaluator — it would diverge; it needs call-by-name or a fuel-bounded fixpoint first. Do not file "implement ycombinator" as a small ticket. |
 
 ## 12. Printing, memory, devices, and backpropagation
@@ -857,14 +1032,36 @@ hold ...; rescale x before the multiply
 
 That refusal is the contract working, not a limitation of it — it is the one
 place where wrapping would break the property the contract exists to provide.
-It is also coordinator-only today: the packed tier has no binary-IR opcode, so
-a worker refuses `packed_matmul` outright.
+On a worker, `packed_matmul` with a plain activation routes (opcode `0x44`,
+see the operations table); a packed left operand from `pack_rows` stays
+local-only and is refused before dispatch. The
+[Packed weights](../site/packed-weights.md) page runs both.
 
 To find a wrap instead of diagnosing its symptoms, run locally with
 `maned-run script.mnd --trap-overflow`: the first op whose raw result
-leaves int32 fails the run, attributed to the op and the name it binds
-(`overflow trap: op 'mul' (value v1 -> 'big') element 0 is
-10000000000...`). The flag is a local debug instrument only — workers and
+leaves int32 fails the run, attributed to the op and the name it binds:
+
+```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
+in::a = 100000;
+
+calc::lambda_flow wrap(a) {
+    a a mul big =          # 10^10 does not fit int32
+} return big;
+```
+
+```text
+$ maned-run wrap.mnd
+flow 'wrap' outputs:
+big : scalar = 1410065408
+$ maned-run wrap.mnd --trap-overflow
+error: flow 'wrap': runtime error: overflow trap: op 'mul' (value v1 -> 'big') element 0 is 10000000000, outside int32 [-2147483648, 2147483647]; on a worker this wraps mod 2^32 silently - rescale an operand before this statement (the quant preamble bounds inputs, not intermediates)
+```
+
+Without the flag the run succeeds with 10¹⁰ mod 2³², which is `1410065408`. The flag is a local debug instrument only — workers and
 the Bark VM always wrap, so it is refused together with `--device` or
 `@device` routing, and it never changes values: a run that passes under
 the trap is bit-identical to one without it.
@@ -924,7 +1121,16 @@ input.
 where `exp(r) × 10⁶` stops fitting the `int32` the table is stored in, so it is
 7.616 regardless of the scale you declared. One consequence is worth knowing
 before it surprises you: at `quantres = 0`, `exp 8` refuses even though 2981
-would have fit the register comfortably. A refusal naming the bound was judged
+would have fit the register comfortably:
+
+```text
+$ maned-run expo.mnd
+error: flow 'grow': runtime error: exp: input 8 at element 2 is above the table domain - the largest input exp evaluates at quantres 0 is 8 (real 7.616); beyond it the lookup would saturate and return exp(7.616) instead
+```
+
+(`expo.mnd` applies `exp` to `in::x = [1, 7, 8];`. The message's "largest
+input … is 8" is the bound 7.616 rounded at quantres 0; the largest input that
+actually runs is 7, which gives `1097`.) A refusal naming the bound was judged
 better than a wrong number; widening the domain by range reduction is recorded
 as a follow-on, not a promise.
 
@@ -934,7 +1140,7 @@ Programs read data files as inputs and write results back out — all on the
 coordinator (workers never see a file). Format keywords are contextual to the
 `in::`/`out::` value position:
 
-```maned
+```mnd
 mnd::quantmax=30000; mnd::quantmin=-30000; mnd::quantres=2;
 
 in::x = csv("data/train.csv");      # numbers -> quantized [rows, cols]
@@ -946,6 +1152,22 @@ calc::lambda_flow score(x, im) {
 
 out::xt = csv("results.csv");       # decoded via quantres; round-trips
 out::im = image("copy.png");        # values clamped 0..255, with a note
+```
+
+To run it you need the two input files. Any 8-bit PNG will do for
+`photo.png`; this one is a 4×3 gray gradient:
+
+```text
+$ mkdir -p data && printf '3.14,2.5\n-1.25,0.5\n10,7.75\n' > data/train.csv
+$ magick -size 4x3 gradient:white-black -depth 8 -type Grayscale photo.png
+$ maned-run files.mnd
+flow 'score' outputs:
+xt : [2x3] = [314, -125, 1000, 250, 50, 775]
+out::xt -> results.csv
+out::im -> copy.png
+$ cat results.csv
+3.14,-1.25,10.00
+2.50,0.50,7.75
 ```
 
 `csv`/`parquet` numbers cross the quant boundary like literals
@@ -991,19 +1213,50 @@ the packed i16 descriptor verbatim (lang_125) and the program range
 `quantmax=32767, quantmin=-32767` crosses the MNPK wire check as-is. Ids are
 never quantres-scaled (raw side, like `text`/`image`).
 
+The four ways to declare a token input (a fragment: one program would use
+one or two of them):
+
 ```maned
 in::ids    = tokens("doc.txt");                   # per-document vocab
 in::capped = tokens("doc.txt") {max: 65536};      # keep at most N tokens (note)
 in::shared = tokens("doc.txt", "shared.mnv");     # FROZEN sidecar vocab
-in::body   = tokens();                            # value from --in / request
+in::body   = tokens();                            # value from a maned-serve request
+```
+
+A complete program that counts the tokens and writes them back out as text:
+
+```mnd
+mnd::quantmax=32767;
+mnd::quantmin=-32767;
+mnd::quantres=0;
+
+in::ids    = tokens("doc.txt");                   # per-document vocab
 
 calc::lambda_flow count(ids) {
     ids 0 > present =
     present tensor_sum n =
-} return n;
+} return ids, n;
 
-out::words = tokens("out.txt");                   # ids decoded back to text
+out::ids = tokens("out.txt");                     # ids decoded back to text
 ```
+
+```text
+$ printf 'the wolf runs and the wolf sleeps\nthe end\n' > doc.txt
+$ maned-run tokens.mnd
+note: tokens(doc.txt): 9 tokens, 6 distinct words
+flow 'count' outputs:
+ids : [9] = [2, 3, 4, 5, 2, 3, 6, 2, 7]
+n : [1] = [9]
+out::ids -> out.txt
+$ cat out.txt
+the wolf runs and the wolf sleeps the end
+```
+
+`the`, the most frequent word, is id 2. The name after `out::` must be a flow
+return or an `in::` input — here `ids`; an undeclared name such as
+`out::words` is refused at parse time with `out::words names no flow return or
+in:: input`. Decoding goes through the run's vocabulary, so the line break is
+not preserved: the text is re-joined with single spaces.
 
 The vocabulary never leaves the coordinator: workers see ids, and text
 re-materializes only at `out::`. A `.mnv` sidecar (lang_123) makes ids
@@ -1053,6 +1306,10 @@ and is rescaled to the program quantres with the `in::dqt` rule — set
 worker's own error text; `maned-serve` refuses the source as E018 (it has no
 device to call on a request's behalf), and a bundle refuses it (nothing
 self-contained about a live worker).
+
+This one needs a live maned-xlm-bark worker and its credentials, so it is shown
+as a pattern rather than run here (a real script also needs `quantmax` and
+`quantmin` beside the `quantres`):
 
 ```maned
 mnd::quantres = 5;
@@ -1180,15 +1437,64 @@ non-zero.
 the FastAPI role, dependency-free, on exactly maned-run's engine (local
 flows and `@device`-routed plans alike):
 
-```
-$ maned-serve model.mnd --port 8080        # --host 0.0.0.0 to expose
-routes: GET /health, POST /run, POST /run.json  (inputs: h0 w? | outputs: a t)
+A complete example. `model.mnd`:
 
-$ curl localhost:8080/health                  # the contract, as JSON
-$ curl -X POST localhost:8080/run -F h0=@batch.csv -o result.csv
-$ curl -X POST localhost:8080/run.json -d '{"h0": [[3,1],[2,4]]}'
-{"outputs":{"a":[[7,9],[2,4]]},"notes":[]}
+```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
+in::h0 = csv();                   # always from the request
+in::w  = [[1,2],[2,1]];           # a default the request may override
+
+calc::lambda_flow step(h0, w) {
+    h0 w matmul a =
+    a transpose t =
+} return a, t;
+
+out::a = csv("a.csv");
+out::t = csv("t.csv");
 ```
+
+Start the server (add `--host 0.0.0.0` to expose it beyond this machine):
+
+```text
+$ maned-serve model.mnd --port 8080
+maned-serve: model.mnd on http://127.0.0.1:8080
+routes: GET /health, POST /run, POST /run.json  (inputs: h0 w? | outputs: a t)
+```
+
+and from a second terminal, with `batch.csv` holding the rows `3,1` and `2,4`:
+
+```text
+$ curl -s localhost:8080/health; echo
+{"status":"ok","script":"model.mnd","flows":[{"name":"step","device":""}],"inputs":[{"name":"h0","format":"csv","default":false},{"name":"w","format":"csv","default":true}],"outputs":[{"name":"a","format":"csv"},{"name":"t","format":"csv"}],"profiles":[],"routes":["GET /health","POST /run","POST /run.json"],"requests_served":1}
+$ curl -s -X POST localhost:8080/run.json -d '{"h0": [[3,1],[2,4]]}'; echo
+{"outputs":{"a":[[5,7],[10,8]],"t":[[5,10],[7,8]]},"notes":[]}
+$ curl -s -X POST localhost:8080/run -F h0=@batch.csv
+--manedServe0139408fa665e757
+Content-Disposition: form-data; name="a"
+Content-Type: text/csv
+
+5,7
+10,8
+
+--manedServe0139408fa665e757
+Content-Disposition: form-data; name="t"
+Content-Type: text/csv
+
+5,10
+7,8
+
+--manedServe0139408fa665e757--
+```
+
+`/health` is the script's contract as JSON. `/run.json` takes and returns
+JSON; `/run` takes form uploads and, with two `out::` names, answers with one
+multipart part per output. With a single `out::` the body would be that CSV
+alone, ready for `-o result.csv`.
+
+![Terminal: curl localhost:8080/health returns the script contract as JSON; a POST to /run.json with h0 [[3,1],[2,4]] returns outputs a [[5,7],[10,8]] and t [[5,10],[7,8]]; a POST to /run with the csv batch returns a multipart body with parts a and t](assets/img/screens/language/serve-requests.png "Three requests against maned-serve model.mnd: the contract, a JSON run and a form upload.")
 
 The script is parsed and validated once at startup; a request only supplies
 data. Script `in::` literals and files are defaults a request may override
@@ -1203,7 +1509,11 @@ A `profile::name;` directive puts the matrix *descriptor* in the response
 rather than the values, so a script can answer "what is this matrix". This
 decomposes an uploaded image into its colour channels and profiles each:
 
-```maned
+```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
 in::img = image();                        # arrives with the request
 
 calc::lambda_flow decompose(img) {
@@ -1221,6 +1531,10 @@ profile::blue;
 $ curl -X POST localhost:8080/run -F img=@photo.png
 {"red":{...},"green":{...},"blue":{...}}
 ```
+
+(Each `{...}` is a full profile document; the
+[Properties](../site/properties.md) page shows a real response. The image must
+be 8-bit — a 16-bit PNG is a 400.)
 
 `slice` takes one index off an axis and drops that axis (the inverse of
 `concat`), which is what turns a channel-last image into plain matrices.
@@ -1251,6 +1565,31 @@ frame::f = jsonl("docs.jsonl");   # or jsonl() to take them from the request
                                   # or profiles() for this run's descriptors
 in::x = f.values;                 # [rows, cols] integers
 in::m = f.present;                # [rows, cols] of 0/1 - which cells are real
+```
+
+Run on the two documents pictured below — the complete program adds the
+header and a flow that returns both projections:
+
+```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
+frame::f = jsonl("docs.jsonl");
+in::x = f.values;                 # [rows, cols] integers
+in::m = f.present;                # [rows, cols] of 0/1 - which cells are real
+
+calc::lambda_flow show(x, m) {
+    x m elemwise_mul kept =       # zero where absent (already zero, by contract)
+} return x, m;
+```
+
+```text
+$ printf '{"potato": 5, "rank": 2}\n{"rank": 3, "trace": 41}\n' > docs.jsonl
+$ maned-run frame.mnd
+flow 'show' outputs:
+x : [2x3] = [5, 2, 0, 0, 3, 41]
+m : [2x3] = [1, 1, 0, 0, 1, 1]
 ```
 
 ```
@@ -1343,6 +1682,59 @@ frame::wide  = f onehot("category");           # string column -> indicator colu
   genuine String column and caps cardinality at 256, so a free-text field
   fails loudly instead of producing thousands of columns.
 
+All five, run on a three-row `sales.jsonl` and a two-row `labels.jsonl` —
+a frame is read through its projections, so the flow returns `.values` and
+`.shape` of each result:
+
+```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
+frame::f = jsonl("sales.jsonl");
+frame::g = jsonl("labels.jsonl");
+
+frame::warm  = f filter("temp", "gt", 30);     # select ROWS by one column
+frame::small = f cols("rank", "trace");        # project columns, in this order
+frame::tot   = f group("k", "sum", "v");       # one row per distinct k
+frame::both  = f g merge("id");                # inner join on a shared key
+frame::wide  = f onehot("category");           # string column -> indicator columns
+
+in::warm_v  = warm.values;
+in::small_v = small.values;
+in::small_p = small.present;
+in::tot_v   = tot.values;
+in::both_s  = both.shape;
+in::wide_s  = wide.shape;
+
+calc::lambda_flow show(warm_v, small_v, small_p, tot_v, both_s, wide_s) {
+    small_v small_p elemwise_mul masked =
+} return warm_v, small_v, small_p, tot_v, both_s, wide_s;
+```
+
+```text
+$ cat sales.jsonl labels.jsonl
+{"id": 1, "k": 1, "v": 10, "temp": 31, "rank": 2, "trace": 9, "category": "a"}
+{"id": 2, "k": 1, "v": 5, "temp": 25, "rank": 3, "trace": 4, "category": "b"}
+{"id": 3, "k": 2, "v": 7, "temp": 35, "rank": 1, "category": "a"}
+{"id": 1, "label": 1}
+{"id": 3, "label": 0}
+$ maned-run verbs.mnd
+flow 'show' outputs:
+warm_v : [2x7] = [1, 1, 10, 31, 2, 9, 1, 3, 2, 7, 35, 1, 0, 1]
+small_v : [3x2] = [2, 9, 3, 4, 1, 0]
+small_p : [3x2] = [1, 1, 1, 1, 1, 0]
+tot_v : [2x2] = [1, 15, 2, 7]
+both_s : [2] = [2, 8]
+wide_s : [2] = [3, 8]
+```
+
+`warm` keeps rows 1 and 3 (temp above 30); its last column is `category` as a
+dictionary code. `small` has an absent `trace` in row 3 — value 0, presence 0.
+`tot` is `k = 1 → 15`, `k = 2 → 7`. `both` is the two ids present in both
+files, 2 rows × 8 columns. `wide` replaces `category` with one indicator
+column per distinct value.
+
 Each verb refuses with the frame's name and the specific problem
 (`frame::tot: group needs (key, agg, value), ...`), so a malformed derivation
 never silently yields an empty table. A `filter` that matches nothing is *not*
@@ -1423,27 +1815,53 @@ feature-status labels. Explain why parse support alone is insufficient.
 ### Lab 1
 
 ```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
 calc::lambda_flow arithmetic(a, b, c) {
     a b add sum =
     sum c mul result =
 } return result;
 ```
 
-The result is `20`.
+```text
+$ maned-run lab1.mnd --in a=2 --in b=3 --in c=4
+flow 'arithmetic' outputs:
+result : scalar = 20
+```
 
 ### Lab 2
 
+The `layer` flow from section 7 with one more statement and one more return:
+
 ```mnd
-shifted relu result =
-result tensor_sum total =
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
+calc::lambda_flow layer(x, w, bias) {
+    x w matmul product =
+    product bias elemwise_add shifted =
+    shifted relu result =
+    result tensor_sum total =
 } return result, total;
 ```
 
-With the guide's sample inputs, `total` is `91`.
+```text
+$ maned-run lab2.mnd --in x=2x2:1,2,3,4 --in w=2x2:5,6,7,8 --in bias=2x2:0,0,-100,0
+flow 'layer' outputs:
+result : [2x2] = [19, 22, 0, 50]
+total : [1] = [91]
+```
 
 ### Lab 3
 
 ```mnd
+mnd::quantmax=1000;
+mnd::quantmin=-1000;
+mnd::quantres=0;
+
 calc::lambda_flow staged(a, b, c, d) {
     @clock(1):
     a b add left =
@@ -1451,6 +1869,12 @@ calc::lambda_flow staged(a, b, c, d) {
     @clock(2):
     left right add result =
 } return result;
+```
+
+```text
+$ maned-run staged.mnd --in a=1 --in b=2 --in c=3 --in d=4
+flow 'staged' outputs:
+result : scalar = 15
 ```
 
 ### Lab 4

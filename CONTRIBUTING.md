@@ -13,12 +13,36 @@ merged.
 1. Fork this repository and create a branch.
 2. Copy `tutorials/community/_template/` to
    `tutorials/community/<your-project-name>/` (lowercase, hyphens, no spaces).
-3. Fill in its `README.md` and add your `.mnd` programs, scripts and apps.
+3. Fill in its `README.md` and `site.json`, and add your `.mnd` programs, scripts and apps.
 4. Open a pull request against `main`.
 
 A check called **community-guard** runs on every pull request. It fails if the
 PR changes anything outside `tutorials/community/`. That is not a judgement on
 the change; those files are mirrored, so edits to them cannot be merged here.
+
+### `site.json`: your page on the site
+
+Every project in `tutorials/community/` gets its own page in the **Community**
+section of [maned-lang.com](https://maned-lang.com), in English and in
+Brazilian Portuguese, built from a `site.json` file in your folder. Copy the one
+in `_template/` and fill it in:
+
+| field | what |
+|---|---|
+| `title` | `{"en": ..., "pt": ...}`: the page title in each language |
+| `summary` | `{"en": ..., "pt": ...}`: one sentence for the project's tile on the Community page |
+| `authors` | GitHub user names, the PR author first, then every co-author. They are shown as `By @user` links |
+| `pr` | the number of your pull request (`null` until you know it) |
+| `base` | the folder the `parts` are relative to, usually `"."` |
+| `parts` | `{"en": [...], "pt": [...]}`: your Markdown files in reading order, one list per language. Several files are joined into one page |
+| `thumb` | optional: a PNG in your folder for the tile, 16:10 (for example 640x400) |
+| `diagram` | optional: `{"src": "a PNG in your folder", "alt": {"en": ..., "pt": ...}}`, shown at the top of your page |
+| `shots` | optional: `[{"src": ..., "caption": {"en": ..., "pt": ...}}]`, screenshots of a real run, shown as a gallery |
+
+Write the tutorial in both languages if you can. If you only write one, put the
+same file in both lists, and the page says which language it is in. Images
+stay small (PNG, at most 1600 px wide) and show a real run; no LAN addresses
+in them either.
 
 ### What a good contribution looks like
 
