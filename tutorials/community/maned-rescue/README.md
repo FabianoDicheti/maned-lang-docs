@@ -2,7 +2,7 @@
 
 **Authors:** [@PedroLeuchs](https://github.com/PedroLeuchs), [@gaatsu](https://github.com/gaatsu), [@DanielRossano](https://github.com/DanielRossano), [@JorgeLFGuedes](https://github.com/JorgeLFGuedes)
 
-**Tested with:** Maned 0.4.3 (build `734ec0b`), Python 3.13.5, and Bash 5.2.37 on x86-64 Debian 13 under WSL 2. The original model was also checked against the local Bark VM.
+**Tested with:** Maned 0.4.3 (build `734ec0b`), Python 3.13.5, and Bash 5.2.37 on x86-64 Debian 13 under WSL 2. The original model was also checked against the local Bark VM. Also verified on macOS 26 (Apple silicon) with Python 3.14.
 
 Build a search-priority map from a lost person's Last Known Position (LKP). The exercise starts with an empty Maned file and adds a Markov model, elevation and river attraction, and a comparison with Koester's published hiker distance statistics. A browser displays the modeled probability for each of seven days on synthetic terrain.
 
