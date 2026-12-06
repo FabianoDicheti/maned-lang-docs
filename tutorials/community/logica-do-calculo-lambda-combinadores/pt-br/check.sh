@@ -17,6 +17,11 @@ fi
 UPDATE=0; [ "${1:-}" = "--update" ] && UPDATE=1
 ok=0; bad=0
 
+# norm: a trava de overflow cita um valor interno (`value v78 -> 'fat_passo$57$...'`).
+# Esse rotulo vem do compilador e muda quando o fonte muda, entao e apagado dos
+# dois lados; a op, o valor e a faixa int32 continuam sendo comparados.
+norm() { sed "s/(value v[0-9]* -> '[^']*')/(value <internal>)/"; }
+
 # compara <nome> <comando...>: roda e compara com esperado/<nome>.out
 compara() {
   name=$1; shift
@@ -24,11 +29,13 @@ compara() {
   if [ "$UPDATE" = 1 ]; then
     printf '%s\n' "$out" > "esperado/$name.out"; echo "  gravou esperado/$name.out"; return
   fi
-  if printf '%s\n' "$out" | diff -u "esperado/$name.out" - >/dev/null; then
+  want=$(norm < "esperado/$name.out")
+  if [ "$(printf '%s\n' "$out" | norm)" = "$want" ]; then
     ok=$((ok + 1)); echo "  ok    $name"
   else
     bad=$((bad + 1)); echo "  FALHA $name"
-    printf '%s\n' "$out" | diff -u "esperado/$name.out" - | head -20
+    tmp=$(mktemp); printf '%s\n' "$want" > "$tmp"
+    printf '%s\n' "$out" | norm | diff -u "$tmp" - | head -20; rm -f "$tmp"
   fi
 }
 

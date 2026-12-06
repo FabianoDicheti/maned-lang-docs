@@ -974,7 +974,7 @@ O preâmbulo de quantização não pega isso, porque ele limita as *entradas*, n
 os resultados intermediários. O `--trap-overflow` pega:
 
 ```text
-error: flow 'fatorial': runtime error: overflow trap: op 'mul' (value v78 -> 'fat_passo$57$fat_passo$48$acc2') element 0 is 3113510400, outside int32 [-2147483648, 2147483647]; on a worker this wraps mod 2^32 silently - rescale an operand before this statement (the quant preamble bounds inputs, not intermediates)
+error: flow 'fatorial': runtime error: overflow trap: op 'mul' (value v78 -> 'fat_passo$57$fat_passo$50$acc') element 0 is 3113510400, outside int32 [-2147483648, 2147483647]; on a worker this wraps mod 2^32 silently - rescale an operand before this statement (the quant preamble bounds inputs, not intermediates)
 ```
 
 ## Tudo o que o Maned recusa, e por quê
