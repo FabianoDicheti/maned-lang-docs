@@ -1,5 +1,11 @@
 # Tutorial: como rodar e usar o PCA Explorer
 
+> **Situação.** `pca-explorer/` tem a configuração do Docker e monta a imagem a partir do projeto
+> original em [`tutorials/PCA-tutorial`](../../PCA-tutorial), então os programas e a verificação
+> são sempre os publicados. A página em pt-BR e as 11 fotos de exemplo descritas abaixo ainda não
+> estão no repositório. Até lá, a página mostra os rótulos originais em inglês, as fotos desta
+> página não carregam e **Carregar imagens de exemplo** fica escondido: envie suas próprias fotos.
+
 O **PCA Explorer** é uma página web em que você envia fotos e o sistema mostra, num gráfico 3D,
 quais delas se parecem. Cada foto vira **54 números** (brilho, bordas, textura…), e a
 **Análise de Componentes Principais (PCA)** resume esses 54 números em **3**, que viram as
@@ -155,8 +161,7 @@ maned-run --version                    # precisa ser 0.4.3 ou mais novo
 Depois suba os dois servidores com o script do projeto:
 
 ```sh
-cd pca-explorer
-sh serve.sh          # deixa o terminal ocupado; Ctrl+C para os dois servidores
+sh ../../PCA-tutorial/serve.sh   # a partir desta pasta; deixa o terminal ocupado, Ctrl+C para os dois servidores
 ```
 
 E abra **<http://localhost:8090>**.

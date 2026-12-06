@@ -1,0 +1,5 @@
+# The context is tutorials/: send only what the image needs.
+*
+!PCA-tutorial/
+PCA-tutorial/work/
+!community/how-to-use-maned-4-pca/pca-explorer/serve.sh

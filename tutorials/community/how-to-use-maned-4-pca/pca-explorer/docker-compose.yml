@@ -1,0 +1,18 @@
+# docker compose up -d --build      then open http://localhost:8090
+services:
+  pca-explorer:
+    build:
+      # tutorials/, so the image is built from ../../../PCA-tutorial itself.
+      context: ../../..
+      dockerfile: community/how-to-use-maned-4-pca/pca-explorer/Dockerfile
+    image: maned-pca-explorer:0.4.3
+    ports:
+      - "8090:8090"
+      - "8091:8091"
+    environment:
+      CORS_ORIGIN: http://localhost:8090
+    volumes:
+      # The page is mounted, so editing it (or adding web/examples/) needs no
+      # rebuild - just reload the browser.
+      - ../../../PCA-tutorial/web:/app/web:ro
+    restart: unless-stopped
