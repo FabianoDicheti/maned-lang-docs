@@ -17,6 +17,11 @@ fi
 UPDATE=0; [ "${1:-}" = "--update" ] && UPDATE=1
 ok=0; bad=0
 
+# norm: the overflow trap names an internal value (`value v78 -> 'fact_step$47$...'`).
+# That label comes from the compiler and shifts when the source does, so it is
+# blanked on both sides; the op, the value and the int32 range are still compared.
+norm() { sed "s/(value v[0-9]* -> '[^']*')/(value <internal>)/"; }
+
 # compare <name> <command...>: run, then compare with expected/<name>.out
 compare() {
   name=$1; shift
@@ -24,11 +29,13 @@ compare() {
   if [ "$UPDATE" = 1 ]; then
     printf '%s\n' "$out" > "expected/$name.out"; echo "  wrote expected/$name.out"; return
   fi
-  if printf '%s\n' "$out" | diff -u "expected/$name.out" - >/dev/null; then
+  want=$(norm < "expected/$name.out")
+  if [ "$(printf '%s\n' "$out" | norm)" = "$want" ]; then
     ok=$((ok + 1)); echo "  ok    $name"
   else
     bad=$((bad + 1)); echo "  FAIL  $name"
-    printf '%s\n' "$out" | diff -u "expected/$name.out" - | head -20
+    tmp=$(mktemp); printf '%s\n' "$want" > "$tmp"
+    printf '%s\n' "$out" | norm | diff -u "$tmp" - | head -20; rm -f "$tmp"
   fi
 }
 
