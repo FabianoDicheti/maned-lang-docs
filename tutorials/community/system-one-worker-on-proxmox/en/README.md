@@ -42,7 +42,7 @@ are the reason this guide exists.
 |---|---|
 | Mac | macOS on Apple Silicon (arm64) |
 | Maned | 0.4.3 (`maned-run`, Kotlin binding `dev.maned:maned:0.4.3`) |
-| JDK | OpenJDK 22.0.1 (22 or newer is required) |
+| JDK | OpenJDK 22.0.1 (22 to 25; 26 does not build yet) |
 | Gradle / Kotlin plugin | Gradle 9.9.3 / Kotlin 2.3.21 |
 | Proxmox VE | 9.0.3 (QEMU 10.0.2), Intel Core i5-7400 (AVX2) |
 | Worker image | `maned-xlm-usb.img`, Bark v0.1 (`ebe88bca4d1c`) |

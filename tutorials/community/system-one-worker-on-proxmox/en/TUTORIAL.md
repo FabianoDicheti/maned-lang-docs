@@ -66,6 +66,11 @@ java -version                      # openjdk version "22.0.1" ...
 new terminal, or add that line to `~/.zshrc`. If you add it, JDK 22 becomes
 the default Java for everything you run.
 
+**Use JDK 22 to 25, not 26 or newer (yet).** With JDK 26 the build stops with
+`Inconsistent JVM Target Compatibility Between Java and Kotlin Tasks ... 'compileJava' (26)
+and 'compileKotlin' (25)`: the project's Kotlin 2.3.21 targets at most JVM 25. If
+`/usr/libexec/java_home -V` lists several JDKs, `-v 22` above already picks the right one.
+
 **Maned** (the `maned-run` and `maned-serve` tools):
 
 ```sh
@@ -286,7 +291,7 @@ The address and login live in one file, outside every repository, with mode
 
 ```sh
 mkdir -p ~/.config/maned
-[ -f ~/.config/maned/xlm.env ] || printf 'export XLM_USER=worker\nexport XLM_PASS=CHANGE_ME\nexport S1_WORKER_HOST=192.168.1.50\n' > ~/.config/maned/xlm.env
+[ -f ~/.config/maned/xlm.env ] || printf 'export XLM_USER=worker\nexport XLM_PASS=CHANGE_ME\nexport S1_WORKER_HOST=CHANGE_ME\n' > ~/.config/maned/xlm.env
 chmod 600 ~/.config/maned/xlm.env
 open -e ~/.config/maned/xlm.env
 ```
@@ -387,6 +392,7 @@ ssh root@PVE_IP qm stop 4780
 | what you see | cause | fix |
 |---|---|---|
 | Gradle build or run fails on JDK 17/21 | the binding needs the FFM API of JDK 22+ | `export JAVA_HOME=$(/usr/libexec/java_home -v 22)` and rerun |
+| `Inconsistent JVM Target Compatibility` (`compileJava` 26, `compileKotlin` 25) | JDK 26 or newer; Kotlin 2.3.21 targets at most JVM 25 | install a JDK 22-25 and `export JAVA_HOME=$(/usr/libexec/java_home -v 22)` |
 | `maned-run: command not found` | the install folder is not on the `PATH` | add it in `~/.zshrc`, open a new terminal |
 | `cannot open 'work/...'` | command run outside the edition folder | `cd` into `tutorials/system-one-kotlin` |
 | `device::worker has no host field` | credentials not loaded in that shell, or no worker yet | `. ~/.config/maned/xlm.env` before `maned-run` (expected on the quick path for unseen text) |
