@@ -43,7 +43,7 @@ registrar essas configurações e os problemas que levaram a cada uma.
 |---|---|
 | Mac | macOS em Apple Silicon (arm64) |
 | Maned | 0.4.3 (`maned-run`, binding Kotlin `dev.maned:maned:0.4.3`) |
-| JDK | OpenJDK 22.0.1 (precisa ser 22 ou mais novo) |
+| JDK | OpenJDK 22.0.1 (do 22 ao 25; o 26 ainda não compila) |
 | Gradle / plugin Kotlin | Gradle 9.9.3 / Kotlin 2.3.21 |
 | Proxmox VE | 9.0.3 (QEMU 10.0.2), Intel Core i5-7400 (AVX2) |
 | Imagem do worker | `maned-xlm-usb.img`, Bark v0.1 (`ebe88bca4d1c`) |

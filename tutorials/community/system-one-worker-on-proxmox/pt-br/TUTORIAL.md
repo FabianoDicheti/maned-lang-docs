@@ -67,6 +67,11 @@ O `JAVA_HOME` só vale no terminal atual. Repita o `export` em cada terminal
 novo, ou coloque essa linha no `~/.zshrc`. Se colocar, o JDK 22 vira o Java
 padrão para tudo o que você rodar.
 
+**Use do JDK 22 ao 25, não o 26 ou mais novo (por enquanto).** No JDK 26 o build para com
+`Inconsistent JVM Target Compatibility Between Java and Kotlin Tasks ... 'compileJava' (26)
+and 'compileKotlin' (25)`: o Kotlin 2.3.21 do projeto gera no máximo JVM 25. Se o
+`/usr/libexec/java_home -V` listar vários JDKs, o `-v 22` acima já escolhe o certo.
+
 **Maned** (as ferramentas `maned-run` e `maned-serve`):
 
 ```sh
@@ -288,7 +293,7 @@ com permissão 600. Crie com valores provisórios:
 
 ```sh
 mkdir -p ~/.config/maned
-[ -f ~/.config/maned/xlm.env ] || printf 'export XLM_USER=worker\nexport XLM_PASS=CHANGE_ME\nexport S1_WORKER_HOST=192.168.1.50\n' > ~/.config/maned/xlm.env
+[ -f ~/.config/maned/xlm.env ] || printf 'export XLM_USER=worker\nexport XLM_PASS=CHANGE_ME\nexport S1_WORKER_HOST=CHANGE_ME\n' > ~/.config/maned/xlm.env
 chmod 600 ~/.config/maned/xlm.env
 open -e ~/.config/maned/xlm.env
 ```
@@ -389,6 +394,7 @@ das 4 vCPUs em 100%: os núcleos secundários ficam girando em espera.
 | o que aparece | causa | solução |
 |---|---|---|
 | o build ou a execução do Gradle falha no JDK 17/21 | o binding precisa da API FFM do JDK 22+ | `export JAVA_HOME=$(/usr/libexec/java_home -v 22)` e rode de novo |
+| `Inconsistent JVM Target Compatibility` (`compileJava` 26, `compileKotlin` 25) | JDK 26 ou mais novo; o Kotlin 2.3.21 gera no máximo JVM 25 | instale um JDK 22 a 25 e `export JAVA_HOME=$(/usr/libexec/java_home -v 22)` |
 | `maned-run: command not found` | a pasta de instalação não está no `PATH` | adicione no `~/.zshrc` e abra um terminal novo |
 | `cannot open 'work/...'` | comando rodado fora da pasta da edição | `cd` para `tutorials/system-one-kotlin` |
 | `device::worker has no host field` | credenciais não carregadas naquele shell, ou ainda não há worker | `. ~/.config/maned/xlm.env` antes do `maned-run` (no caminho rápido é esperado para texto novo) |
