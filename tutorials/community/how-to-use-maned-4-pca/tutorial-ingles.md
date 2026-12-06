@@ -1,5 +1,11 @@
 # Tutorial: how to run and use the PCA Explorer
 
+> **Status.** `pca-explorer/` holds the Docker setup and builds the image from the original
+> project in [`tutorials/PCA-tutorial`](../../PCA-tutorial), so the programs and the check are
+> always the published ones. The pt-BR page and the 11 example photos described below are not
+> in the repository yet. Until they are, the page shows its original English labels, the photos
+> on this page do not load, and **Load Example Images** stays hidden: upload your own photos instead.
+
 The **PCA Explorer** is a web page where you upload photos and the system shows, in a 3D plot,
 which of them look alike. Each photo becomes **54 numbers** (brightness, edges, texture…), and
 **Principal Component Analysis (PCA)** sums those 54 numbers up in **3**, which become the X, Y
@@ -158,8 +164,7 @@ maned-run --version                    # must be 0.4.3 or newer
 Then start both servers with the project's script:
 
 ```sh
-cd pca-explorer
-sh serve.sh          # keeps the terminal busy; Ctrl+C stops both servers
+sh ../../PCA-tutorial/serve.sh   # from this folder; keeps the terminal busy, Ctrl+C stops both servers
 ```
 
 And open **<http://localhost:8090>**.
