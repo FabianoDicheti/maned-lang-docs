@@ -1,0 +1,37 @@
+{
+  "title": {
+    "en": "Jev: confined space safety (PET NR-33)",
+    "pt": "Jev: segurança em espaço confinado (PET NR-33)"
+  },
+  "summary": {
+    "en": "System One adapted to confined space work permits: each activity report gets a risk level and the PET step that failed, and a second program finds which step prevents the most accidents.",
+    "pt": "O System One adaptado à Permissão de Entrada e Trabalho: cada relato de atividade recebe um nível de risco e a etapa da PET que falhou, e um segundo programa descobre qual etapa evita mais acidentes."
+  },
+  "authors": [
+    "herickhoelscher",
+    "MMarcooss",
+    "Aguiando"
+  ],
+  "pr": null,
+  "commit": "5ccb30f",
+  "base": ".",
+  "parts": {
+    "en": [
+      "en/README.md",
+      "en/TUTORIAL.md"
+    ],
+    "pt": [
+      "pt-br/README.md",
+      "pt-br/TUTORIAL.md"
+    ]
+  },
+  "thumb": "assets/img/community/jev-pet-espaco-confinado/thumb.png",
+  "diagram": {
+    "src": "assets/img/community/jev-pet-espaco-confinado/diagram.png",
+    "alt": {
+      "en": "A report goes to the memory; a known one is answered in milliseconds, otherwise the XLM-R VM classifies it into a risk level and the failed PET step; a separate program compares accident rates per step",
+      "pt": "Um relato vai para a memória; um conhecido é respondido em milissegundos, senão a VM do XLM-R o classifica em nível de risco e etapa da PET que falhou; um programa à parte compara a taxa de acidentes por etapa"
+    }
+  },
+  "shots": []
+}

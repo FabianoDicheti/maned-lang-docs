@@ -1,0 +1,78 @@
+{
+  "title": {
+    "en": "How to run and use the PCA Explorer",
+    "pt": "Como rodar e usar o PCA Explorer"
+  },
+  "summary": {
+    "en": "Photos become 54 numbers each, PCA turns them into a 3D plot of which images look alike, packaged in Docker so nothing needs installing.",
+    "pt": "Cada foto vira 54 números, a PCA transforma isso num gráfico 3D de quais imagens se parecem, empacotado em Docker para não precisar instalar nada."
+  },
+  "authors": [
+    "JulianoTimmHub",
+    "Leandrobtoledo",
+    "joaopaulosilvaluiz89-max",
+    "lukas13on"
+  ],
+  "pr": 4,
+  "base": ".",
+  "parts": {
+    "en": [
+      "tutorial-ingles.md"
+    ],
+    "pt": [
+      "tutorial.md"
+    ]
+  },
+  "thumb": "assets/img/community/how-to-use-maned-4-pca/thumb.png",
+  "diagram": {
+    "src": "assets/img/community/how-to-use-maned-4-pca/diagram.png",
+    "alt": {
+      "en": "Photos go to features.mnd (54 numbers each), then pca.mnd, then a 3D plot where close points look alike",
+      "pt": "As fotos passam por features.mnd (54 números cada), depois por pca.mnd, e viram um gráfico 3D em que pontos próximos se parecem"
+    }
+  },
+  "shots": [
+    {
+      "src": "assets/img/community/how-to-use-maned-4-pca/01_page_empty.png",
+      "caption": {
+        "en": "The page as it opens",
+        "pt": "A página ao abrir"
+      }
+    },
+    {
+      "src": "assets/img/community/how-to-use-maned-4-pca/02_page_loaded.png",
+      "caption": {
+        "en": "11 images processed by features.mnd",
+        "pt": "11 imagens processadas por features.mnd"
+      }
+    },
+    {
+      "src": "assets/img/community/how-to-use-maned-4-pca/04_plot3d.png",
+      "caption": {
+        "en": "The 3D PCA plot: dark and bright images split on PC1",
+        "pt": "O gráfico 3D da PCA: imagens escuras e claras separadas pela PC1"
+      }
+    },
+    {
+      "src": "assets/img/community/how-to-use-maned-4-pca/03_page_full.png",
+      "caption": {
+        "en": "The whole page, with the plot and the PCA tables",
+        "pt": "A página inteira, com o gráfico e as tabelas da PCA"
+      }
+    },
+    {
+      "src": "assets/img/community/how-to-use-maned-4-pca/05_terminal_docker.png",
+      "caption": {
+        "en": "Container healthy, both servers answer, check.sh passes against numpy",
+        "pt": "Container saudável, os dois servidores respondem, check.sh passa contra o numpy"
+      }
+    },
+    {
+      "src": "assets/img/community/how-to-use-maned-4-pca/06_terminal_no_docker.png",
+      "caption": {
+        "en": "The same two servers without Docker",
+        "pt": "Os mesmos dois servidores sem Docker"
+      }
+    }
+  ]
+}

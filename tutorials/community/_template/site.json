@@ -1,0 +1,11 @@
+{
+  "title": {"en": "<Project name>", "pt": "<Nome do projeto>"},
+  "summary": {"en": "<One sentence: what it builds and what it shows about Maned.>", "pt": "<Uma frase: o que constrói e o que mostra da Maned.>"},
+  "authors": ["<your-github-user>", "<co-author>"],
+  "pr": null,
+  "base": ".",
+  "parts": {"en": ["README.md"], "pt": ["README.pt-br.md"]},
+  "thumb": "images/thumb.png",
+  "diagram": {"src": "images/diagram.png", "alt": {"en": "<what the diagram shows>", "pt": "<o que o diagrama mostra>"}},
+  "shots": [{"src": "images/01_run.png", "caption": {"en": "<what this screenshot shows>", "pt": "<o que este print mostra>"}}]
+}

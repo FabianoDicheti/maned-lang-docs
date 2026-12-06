@@ -1,0 +1,35 @@
+{
+  "title": {
+    "en": "PCA setup agent",
+    "pt": "Agente de setup do PCA"
+  },
+  "summary": {
+    "en": "A Claude Code assistant that installs the PCA Explorer step by step, proves its math, serves it, and explains the 3D plot and PCA on your own table.",
+    "pt": "Um assistente do Claude Code que instala o PCA Explorer passo a passo, prova a matemática, serve a página e explica o gráfico 3D e a PCA na sua própria tabela."
+  },
+  "authors": [
+    "picheidt",
+    "AldreyKich",
+    "GabrielaKruger",
+    "thiagombueno-Star"
+  ],
+  "pr": 2,
+  "base": "../../pca-agent-tutorial",
+  "parts": {
+    "en": [
+      "en/README.md"
+    ],
+    "pt": [
+      "pt-BR/README.md"
+    ]
+  },
+  "thumb": "assets/img/community/pca-setup-agent/thumb.png",
+  "diagram": {
+    "src": "assets/img/community/pca-setup-agent/diagram.png",
+    "alt": {
+      "en": "Start the agent and answer three questions, it prepares and checks the project, serves features and pca, then explains the plot with you",
+      "pt": "Inicie o agente e responda três perguntas; ele prepara e verifica o projeto, serve features e pca, e explica o gráfico com você"
+    }
+  },
+  "shots": []
+}

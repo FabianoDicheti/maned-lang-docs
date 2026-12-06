@@ -1,0 +1,102 @@
+{
+  "title": {
+    "en": "Maned Rescue: a search map from the Last Known Position",
+    "pt": "Maned Rescue: um mapa de busca a partir da última posição conhecida"
+  },
+  "summary": {
+    "en": "Build a search-priority map for a lost person from the LKP: a Markov model over terrain and rivers, compared with Koester's published hiker statistics, shown day by day in a browser.",
+    "pt": "Monte um mapa de prioridade de busca de uma pessoa perdida a partir do LKP: um modelo de Markov sobre terreno e rios, comparado com as estatísticas de Koester, visto dia a dia no navegador."
+  },
+  "authors": [
+    "PedroLeuchs",
+    "gaatsu",
+    "DanielRossano",
+    "JorgeLFGuedes"
+  ],
+  "pr": 5,
+  "base": "tutorial",
+  "parts": {
+    "en": [
+      "en/README.md",
+      "en/docs/00-build.md",
+      "en/docs/01-data.md",
+      "en/docs/02-profile.md",
+      "en/docs/03-markov.md",
+      "en/docs/04-map.md"
+    ],
+    "pt": [
+      "pt-br/README.md",
+      "pt-br/docs/00-construir.md",
+      "pt-br/docs/01-dados.md",
+      "pt-br/docs/02-perfil.md",
+      "pt-br/docs/03-markov.md",
+      "pt-br/docs/04-mapa.md"
+    ]
+  },
+  "thumb": "assets/img/community/maned-rescue/thumb.png",
+  "diagram": {
+    "src": "assets/img/community/maned-rescue/diagram.png",
+    "alt": {
+      "en": "Layers on a 21 by 21 grid, weights for river, trail and slope, a Markov chain propagated day by day, and the probability map",
+      "pt": "Camadas numa grade 21 por 21, pesos para rio, trilha e declive, uma cadeia de Markov propagada dia a dia e o mapa de probabilidade"
+    }
+  },
+  "shots": [
+    {
+      "src": "assets/img/community/maned-rescue/01_map_day7_river.png",
+      "caption": {
+        "en": "Day 7 with the river bonus: the probability flows to the river",
+        "pt": "Dia 7 com o bônus do rio: a probabilidade escorre para o rio"
+      }
+    },
+    {
+      "src": "assets/img/community/maned-rescue/02_map_day7_no_river.png",
+      "caption": {
+        "en": "Day 7 without the river bonus: a wider, flatter spread",
+        "pt": "Dia 7 sem o bônus do rio: espalhamento mais largo e plano"
+      }
+    },
+    {
+      "src": "assets/img/community/maned-rescue/03_map_elevation.png",
+      "caption": {
+        "en": "The mean-elevation layer",
+        "pt": "A camada de elevação média"
+      }
+    },
+    {
+      "src": "assets/img/community/maned-rescue/04_original_base_day2.png",
+      "caption": {
+        "en": "The original model with terrain, day 2",
+        "pt": "O modelo original com terreno, dia 2"
+      }
+    },
+    {
+      "src": "assets/img/community/maned-rescue/05_original_uniform_day2.png",
+      "caption": {
+        "en": "The original model without terrain, day 2",
+        "pt": "O modelo original sem terreno, dia 2"
+      }
+    },
+    {
+      "src": "assets/img/community/maned-rescue/06_map_pt-br_day7.png",
+      "caption": {
+        "en": "The pt-BR viewer",
+        "pt": "O visualizador em português"
+      }
+    },
+    {
+      "src": "assets/img/community/maned-rescue/07_terminal_build.png",
+      "caption": {
+        "en": "The build checks",
+        "pt": "As verificações da construção"
+      }
+    },
+    {
+      "src": "assets/img/community/maned-rescue/08_terminal_original_verify.png",
+      "caption": {
+        "en": "The original model: verify: PASS",
+        "pt": "O modelo original: verify: PASS"
+      }
+    }
+  ]
+}

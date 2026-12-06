@@ -1,0 +1,81 @@
+{
+  "title": {
+    "en": "System One (Kotlin) with the worker on Proxmox",
+    "pt": "System One (Kotlin) com o worker no Proxmox"
+  },
+  "summary": {
+    "en": "The Kotlin edition of System One with the XLM-R worker as a Proxmox VE virtual machine instead of a USB-booted PC, and the VM settings it needs.",
+    "pt": "A edição Kotlin do System One com o worker XLM-R como máquina virtual no Proxmox VE, em vez de um PC com boot por pendrive, e os ajustes de VM que ele precisa."
+  },
+  "authors": [
+    "arthurritzel",
+    "haaszdev",
+    "Igorggwp",
+    "Willian-Torrente",
+    "becastellani"
+  ],
+  "pr": 3,
+  "base": ".",
+  "parts": {
+    "en": [
+      "en/README.md",
+      "en/TUTORIAL.md"
+    ],
+    "pt": [
+      "pt-br/README.md",
+      "pt-br/TUTORIAL.md"
+    ]
+  },
+  "thumb": "assets/img/community/system-one-worker-on-proxmox/thumb.png",
+  "diagram": {
+    "src": "assets/img/community/system-one-worker-on-proxmox/diagram.png",
+    "alt": {
+      "en": "The Kotlin app on the Mac answers from memory and sends unseen texts to the XLM-R worker in a Proxmox VM: i440fx, SeaBIOS, cpu host, 8704 MB, virtio, SATA, the PIT timer fix",
+      "pt": "O app Kotlin no Mac responde pela memória e manda textos inéditos ao worker XLM-R numa VM do Proxmox: i440fx, SeaBIOS, cpu host, 8704 MB, virtio, SATA e o ajuste do timer PIT"
+    }
+  },
+  "shots": [
+    {
+      "src": "assets/img/community/system-one-worker-on-proxmox/01_ui_start.png",
+      "caption": {
+        "en": "The Kotlin browser UI",
+        "pt": "A interface web da edição Kotlin"
+      }
+    },
+    {
+      "src": "assets/img/community/system-one-worker-on-proxmox/02_ui_later.png",
+      "caption": {
+        "en": "Seeded texts answered via memory:known in milliseconds",
+        "pt": "Textos da semente respondidos via memory:known em milissegundos"
+      }
+    },
+    {
+      "src": "assets/img/community/system-one-worker-on-proxmox/03_ui_careful.png",
+      "caption": {
+        "en": "A careful message, answered from memory",
+        "pt": "Uma mensagem careful, respondida pela memória"
+      }
+    },
+    {
+      "src": "assets/img/community/system-one-worker-on-proxmox/04_terminal_jdk26.png",
+      "caption": {
+        "en": "The JDK 26 build failure, then success with the JVM 22 pin",
+        "pt": "A falha de build no JDK 26 e o sucesso fixando a JVM 22"
+      }
+    },
+    {
+      "src": "assets/img/community/system-one-worker-on-proxmox/05_terminal_setup.png",
+      "caption": {
+        "en": "Downloads and the memory seed (147 texts)",
+        "pt": "Downloads e a semente da memória (147 textos)"
+      }
+    },
+    {
+      "src": "assets/img/community/system-one-worker-on-proxmox/06_terminal_first_answers.png",
+      "caption": {
+        "en": "The first answers, and an unseen text asking for the teacher",
+        "pt": "As primeiras respostas e um texto inédito pedindo o professor"
+      }
+    }
+  ]
+}

@@ -30,8 +30,18 @@ Expected output:
 <Walk through the .mnd program(s): the flows, the ops, and why it is written
 this way.>
 
+## Your page on the site
+
+`site.json` (next to this README) builds your project's page in the Community
+section of maned-lang.com, in English and Portuguese: the title, the authors,
+the Markdown files in reading order, and optionally a thumbnail, a diagram and
+screenshots from your folder. The fields are listed in
+[CONTRIBUTING.md](../../../CONTRIBUTING.md#sitejson-your-page-on-the-site).
+Delete the optional fields you do not use.
+
 ## Files
 
 | File | What |
 |---|---|
 | `main.mnd` | <...> |
+| `site.json` | your page on the site |

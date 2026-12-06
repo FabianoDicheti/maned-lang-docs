@@ -1,0 +1,79 @@
+{
+  "title": {
+    "en": "How to mock a mockingbird using Maned",
+    "pt": "Como imitar um mockingbird usando Maned"
+  },
+  "summary": {
+    "en": "Smullyan's combinator birds written as postfix stack shapes in Maned, up to the mockingbird the language refuses, and @unroll(n) as recursion with fuel.",
+    "pt": "Os pássaros combinadores de Smullyan escritos como formas de pilha em Maned, até o mockingbird que a linguagem recusa, e o @unroll(n) como recursão com combustível."
+  },
+  "authors": [
+    "Lucas-Dreveck",
+    "EduLongen",
+    "mafebordignon",
+    "mayumihb",
+    "paolajulie"
+  ],
+  "pr": 6,
+  "base": ".",
+  "parts": {
+    "en": [
+      "en/README.md"
+    ],
+    "pt": [
+      "pt-br/README.md"
+    ]
+  },
+  "thumb": "assets/img/community/logica-do-calculo-lambda-combinadores/thumb.png",
+  "diagram": {
+    "src": "assets/img/community/logica-do-calculo-lambda-combinadores/diagram.png",
+    "alt": {
+      "en": "The birds I, K, KI, W, C, B and T as Maned postfix; the mockingbird is refused because values are tensors, never functions, and @unroll(n) gives recursion with fuel instead",
+      "pt": "Os pássaros I, K, KI, W, C, B e T em postfix de Maned; o mockingbird é recusado porque os valores são tensores, nunca funções, e o @unroll(n) dá recursão com combustível no lugar"
+    }
+  },
+  "shots": [
+    {
+      "src": "assets/img/community/logica-do-calculo-lambda-combinadores/01_birds.png",
+      "caption": {
+        "en": "Every bird as a stack shape, with its result",
+        "pt": "Cada pássaro como forma de pilha, com o resultado"
+      }
+    },
+    {
+      "src": "assets/img/community/logica-do-calculo-lambda-combinadores/02_booleans.png",
+      "caption": {
+        "en": "Church booleans agreeing with the native operations",
+        "pt": "Booleanos de Church concordando com as operações nativas"
+      }
+    },
+    {
+      "src": "assets/img/community/logica-do-calculo-lambda-combinadores/03_fuel.png",
+      "caption": {
+        "en": "@unroll factorial: exact at 7, out of fuel at 13, overflow trapped",
+        "pt": "Fatorial com @unroll: exato em 7, sem combustível em 13, overflow capturado"
+      }
+    },
+    {
+      "src": "assets/img/community/logica-do-calculo-lambda-combinadores/04_mockingbird.png",
+      "caption": {
+        "en": "Python's Y loops forever, Z works lazily, Maned refuses the mockingbird",
+        "pt": "O Y do Python entra em laço, o Z funciona preguiçoso, a Maned recusa o mockingbird"
+      }
+    },
+    {
+      "src": "assets/img/community/logica-do-calculo-lambda-combinadores/05_check_en.png",
+      "caption": {
+        "en": "The English edition's check: 21 ok",
+        "pt": "O check da edição em inglês: 21 ok"
+      }
+    },
+    {
+      "src": "assets/img/community/logica-do-calculo-lambda-combinadores/06_check_pt-br.png",
+      "caption": {
+        "en": "The pt-BR edition's check: 21 ok",
+        "pt": "O check da edição em português: 21 ok"
+      }
+    }
+  ]
+}

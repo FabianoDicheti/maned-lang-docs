@@ -1,0 +1,99 @@
+{
+  "title": {
+    "en": "Classify wines with Maned's ML built-ins",
+    "pt": "Classificação de vinhos com os built-ins de ML da Maned"
+  },
+  "summary": {
+    "en": "Train four classifiers on the UCI Wine dataset with calc::ml:: built-ins and compare them with scikit-learn: integer-only arithmetic, bit-identical results, refusals before overflow.",
+    "pt": "Treine quatro classificadores no dataset UCI Wine com os built-ins calc::ml:: e compare com o scikit-learn: só inteiros, resultados idênticos bit a bit, recusas antes do overflow."
+  },
+  "authors": [
+    "TiagoHuf",
+    "venidobler",
+    "utbrunocgp",
+    "GuilhermeViniciusNoll"
+  ],
+  "pr": 7,
+  "base": ".",
+  "parts": {
+    "en": [
+      "en/wine-classification-tutorial.md"
+    ],
+    "pt": [
+      "pt-br/wine-classification-tutorial.pt-BR.md"
+    ]
+  },
+  "thumb": "assets/img/community/wine-classification/thumb.png",
+  "diagram": {
+    "src": "assets/img/community/wine-classification/diagram.png",
+    "alt": {
+      "en": "UCI Wine to wine_classify.mnd (tree, kNN, naive Bayes) and wine_routed.mnd (logistic regression on a worker with --verify), and the results next to scikit-learn",
+      "pt": "UCI Wine indo para wine_classify.mnd (árvore, kNN, naive Bayes) e wine_routed.mnd (regressão logística num worker com --verify), e os resultados ao lado do scikit-learn"
+    }
+  },
+  "shots": [
+    {
+      "src": "assets/img/community/wine-classification/01_sklearn_reference.png",
+      "caption": {
+        "en": "The data split and the float reference",
+        "pt": "A divisão dos dados e a referência em float"
+      }
+    },
+    {
+      "src": "assets/img/community/wine-classification/02_determinism.png",
+      "caption": {
+        "en": "Identical output with default threads and --threads 1",
+        "pt": "Saída idêntica com as threads padrão e --threads 1"
+      }
+    },
+    {
+      "src": "assets/img/community/wine-classification/03_routed_verify.png",
+      "caption": {
+        "en": "The logistic sweep on a worker: verify: PASS",
+        "pt": "A varredura logística num worker: verify: PASS"
+      }
+    },
+    {
+      "src": "assets/img/community/wine-classification/04_accuracy_chart.png",
+      "caption": {
+        "en": "Maned against scikit-learn, accuracy on the test set",
+        "pt": "Maned contra scikit-learn, acurácia no conjunto de teste"
+      }
+    },
+    {
+      "src": "assets/img/community/wine-classification/05_learned_tree.png",
+      "caption": {
+        "en": "The depth-4 tree, read from the .mnm model",
+        "pt": "A árvore de profundidade 4, lida do modelo .mnm"
+      }
+    },
+    {
+      "src": "assets/img/community/wine-classification/06_confusion_matrix.png",
+      "caption": {
+        "en": "The confusion matrix",
+        "pt": "A matriz de confusão"
+      }
+    },
+    {
+      "src": "assets/img/community/wine-classification/07_tree_cuts.png",
+      "caption": {
+        "en": "The tree's first two cuts",
+        "pt": "Os dois primeiros cortes da árvore"
+      }
+    },
+    {
+      "src": "assets/img/community/wine-classification/08_logistic_training.png",
+      "caption": {
+        "en": "Loss per learning rate",
+        "pt": "A perda por taxa de aprendizado"
+      }
+    },
+    {
+      "src": "assets/img/community/wine-classification/09_refusal.png",
+      "caption": {
+        "en": "The quant-range refusal, before anything runs",
+        "pt": "A recusa por faixa de quantização, antes de rodar"
+      }
+    }
+  ]
+}
