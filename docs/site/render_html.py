@@ -54,9 +54,14 @@ SITE_URL = "https://maned-lang.com"
 # on a page is its markdown.
 UI = {
     "en": {"toc": "On this page", "skip": "Skip to content",
-           "problem": "Found a problem on this page?", "issue": "Open an issue"},
+           "problem": "Found a problem on this page?", "issue": "Open an issue",
+           "community": "Community", "projects": "Projects",
+           "all_projects": "All {n} community projects", "index": "community/index.html"},
     "pt-BR": {"toc": "Nesta página", "skip": "Pular para o conteúdo",
-              "problem": "Encontrou um problema nesta página?", "issue": "Abra uma issue"},
+              "problem": "Encontrou um problema nesta página?", "issue": "Abra uma issue",
+              "community": "Comunidade", "projects": "Projetos",
+              "all_projects": "Todos os {n} projetos da comunidade",
+              "index": "community/index.pt.html"},
 }
 
 # ---------------------------------------------------------------------------
@@ -780,6 +785,9 @@ def page_html(title: str, body: str, toc, current_out: str, source_rel: str,
         )
         toc_html = (f'<nav class="toc"><h2>{UI[lang]["toc"]}</h2>'
                     f'<ul>{items}</ul></nav>')
+    rail = toc_html + community_rail(prefix, lang)
+    if rail:
+        rail = f'<aside class="rail">{rail}</aside>'
     # hreflang twins: the same page in the other language (community pages).
     alt_links = "".join(
         f'\n<link rel="alternate" hreflang="{hl}" href="{html.escape(href, quote=True)}">'
@@ -830,7 +838,7 @@ def page_html(title: str, body: str, toc, current_out: str, source_rel: str,
         <a href="https://github.com/FabianoDicheti/maned-lang-docs/issues">{UI[lang]["issue"]}</a></footer>
     </article>
   </main>
-  {toc_html}
+  {rail}
 </div>
 </body>
 </html>
@@ -954,6 +962,8 @@ def write_tokens_css(assets_dir: Path) -> None:
 MIRROR_REPO = "https://github.com/FabianoDicheti/maned-lang-docs"
 COMMUNITY_DIR = DOCS_DIR.parent / "tutorials" / "community"
 COMMUNITY_ROWS: list[tuple[str, str, str, str]] = []
+COMMUNITY_PEOPLE: list[str] = []   # every project's authors, first appearance wins
+COMMUNITY_COUNT = 0
 LANGS = (("en", "en", "English"), ("pt", "pt-BR", "Português"))
 COMMUNITY_TEXT = {
     "en": {"title": "Community", "by": "By", "and": ", ",
@@ -975,6 +985,33 @@ COMMUNITY_TEXT = {
                     "<code>tutorials/community/_template/</code> e abra um pull request "
                     "(<a href=\"{repo}/blob/main/CONTRIBUTING.md\">como</a>)."},
 }
+
+
+def community_rail(prefix: str, lang: str) -> str:
+    """The right column's block under "On this page": every contributor's
+    avatar, then the way to the projects. Empty when no project was found."""
+    if not COMMUNITY_COUNT:
+        return ""
+    ui = UI[lang]
+    tiles = []
+    for login in COMMUNITY_PEOPLE:
+        name = html.escape(login, quote=True)
+        local = f"assets/img/community/avatars/{login}.png"
+        # Vendored by tools/fetch_avatars.py; a login added since then still
+        # shows, straight from GitHub.
+        if (SITE_DIR / local).is_file():
+            src = prefix + html.escape(local, quote=True)
+            if (SITE_DIR / local).with_suffix(".webp").is_file():
+                src = src[:-4] + ".webp"
+        else:
+            src = f"https://github.com/{name}.png?size=96"
+        tiles.append(f'<li><a href="https://github.com/{name}" title="@{name}">'
+                     f'<img src="{src}" alt="@{name}" width="28" height="28" '
+                     f'loading="lazy" decoding="async"></a></li>')
+    people = f'<ul class="avatars">{"".join(tiles)}</ul>' if tiles else ""
+    return (f'<section class="community-rail"><h2>{ui["community"]}</h2>{people}'
+            f'<h2>{ui["projects"]}</h2><a class="rail-link" href="{prefix}{ui["index"]}">'
+            f'{ui["all_projects"].format(n=COMMUNITY_COUNT)} →</a></section>')
 
 
 def community_projects(root: Path) -> list[dict]:
@@ -1286,6 +1323,15 @@ def build(out_dir: Path) -> int:
         ("Community", "", _page_out(m["slug"], "en"), _loc(m["title"], "en")) for m in projects
     ]
     OUTPUTS.update(row[2] for row in COMMUNITY_ROWS)
+    global COMMUNITY_COUNT
+    COMMUNITY_COUNT = len(projects)
+    seen: set[str] = set()
+    COMMUNITY_PEOPLE[:] = []
+    for meta in projects:
+        for login in meta["authors"]:
+            if login.lower() not in seen:
+                seen.add(login.lower())
+                COMMUNITY_PEOPLE.append(login)
 
     for _section, src, out, _label in PAGES:
         source = DOCS_DIR / src

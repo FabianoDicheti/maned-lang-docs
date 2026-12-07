@@ -148,13 +148,16 @@ article { max-width: var(--measure); }
 
 /* --- On this page --------------------------------------------------------- */
 
-.toc {
+.rail {
   position: sticky;
-  top: 2.5rem;
+  top: 0;
+  align-self: start;
+  max-height: 100vh;
+  overflow-y: auto;
   padding: 2.5rem 1.5rem 2rem 0;
   font-size: .8rem;
 }
-.toc h2 {
+.toc h2, .community-rail h2 {
   margin: 0 0 .5rem;
   font-size: .68rem;
   font-weight: 700;
@@ -173,6 +176,42 @@ article { max-width: var(--measure); }
   line-height: 1.4;
 }
 .toc a:hover { color: var(--accent); }
+
+/* --- Community, under "On this page" -------------------------------------- */
+
+.toc + .community-rail {
+  margin-top: 1.6rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--border);
+}
+.community-rail h2 + .rail-link { margin-top: 0; }
+.avatars {
+  list-style: none;
+  margin: 0 0 1.1rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 28px);
+  gap: 6px;
+}
+.avatars a { display: block; border-radius: 50%; line-height: 0; }
+.avatars img {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--border);
+  background: var(--inline-code-bg);
+  transition: box-shadow .12s ease, transform .12s ease;
+}
+.avatars a:hover img, .avatars a:focus-visible img {
+  box-shadow: 0 0 0 2px var(--accent);
+  transform: scale(1.12);
+}
+.rail-link {
+  color: var(--fg-muted);
+  text-decoration: none;
+  line-height: 1.4;
+}
+.rail-link:hover { color: var(--accent); }
 
 /* --- Typography ----------------------------------------------------------- */
 
@@ -327,7 +366,7 @@ td code { white-space: nowrap; }
 
 @media (max-width: 1180px) {
   .shell { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
-  .toc { display: none; }
+  .rail { display: none; }
   main { padding: 2.5rem 2.5rem 6rem; }
 }
 
