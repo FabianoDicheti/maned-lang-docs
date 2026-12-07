@@ -30,6 +30,7 @@ import json
 import re
 import shutil
 import sys
+import hashlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -56,11 +57,11 @@ UI = {
     "en": {"toc": "On this page", "skip": "Skip to content",
            "problem": "Found a problem on this page?", "issue": "Open an issue",
            "community": "Community", "projects": "Projects",
-           "all_projects": "All {n} community projects", "index": "community/index.html"},
+           "all_projects": "Community projects", "index": "community/index.html"},
     "pt-BR": {"toc": "Nesta página", "skip": "Pular para o conteúdo",
               "problem": "Encontrou um problema nesta página?", "issue": "Abra uma issue",
               "community": "Comunidade", "projects": "Projetos",
-              "all_projects": "Todos os {n} projetos da comunidade",
+              "all_projects": "Projetos da comunidade",
               "index": "community/index.pt.html"},
 }
 
@@ -769,6 +770,12 @@ def page_icon(current_out: str, prefix: str) -> str:
             f'decoding="async">')
 
 
+# The stylesheet's content hash, appended to its URL so a deploy that changes
+# it is seen at once instead of after the host's cache max-age.
+CSS_VERSION = hashlib.sha256(
+    (Path(__file__).resolve().parent / "assets" / "site.css").read_bytes()).hexdigest()[:10]
+
+
 def page_html(title: str, body: str, toc, current_out: str, source_rel: str,
               lang: str = "en", alternates=None, description: str | None = None) -> str:
     depth = current_out.count("/")
@@ -802,7 +809,7 @@ def page_html(title: str, body: str, toc, current_out: str, source_rel: str,
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{page_title}</title>
 <meta name="description" content="{desc}">{alt_links}
-<link rel="stylesheet" href="{prefix}assets/site.css">
+<link rel="stylesheet" href="{prefix}assets/site.css?v={CSS_VERSION}">
 <link rel="stylesheet" href="{prefix}assets/tokens.css">
 <link rel="icon" href="{prefix}assets/img/favicon.ico" sizes="any">
 <link rel="icon" href="{prefix}assets/img/mark-512.png" type="image/png">
@@ -1006,12 +1013,12 @@ def community_rail(prefix: str, lang: str) -> str:
         else:
             src = f"https://github.com/{name}.png?size=96"
         tiles.append(f'<li><a href="https://github.com/{name}" title="@{name}">'
-                     f'<img src="{src}" alt="@{name}" width="28" height="28" '
+                     f'<img src="{src}" alt="@{name}" width="96" height="96" '
                      f'loading="lazy" decoding="async"></a></li>')
     people = f'<ul class="avatars">{"".join(tiles)}</ul>' if tiles else ""
     return (f'<section class="community-rail"><h2>{ui["community"]}</h2>{people}'
             f'<h2>{ui["projects"]}</h2><a class="rail-link" href="{prefix}{ui["index"]}">'
-            f'{ui["all_projects"].format(n=COMMUNITY_COUNT)} →</a></section>')
+            f'{ui["all_projects"]} →</a></section>')
 
 
 def community_projects(root: Path) -> list[dict]:

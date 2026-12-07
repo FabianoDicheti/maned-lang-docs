@@ -190,13 +190,14 @@ article { max-width: var(--measure); }
   margin: 0 0 1.1rem;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, 28px);
-  gap: 6px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
 }
 .avatars a { display: block; border-radius: 50%; line-height: 0; }
 .avatars img {
-  width: 28px;
-  height: 28px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--border);
   background: var(--inline-code-bg);
@@ -204,7 +205,7 @@ article { max-width: var(--measure); }
 }
 .avatars a:hover img, .avatars a:focus-visible img {
   box-shadow: 0 0 0 2px var(--accent);
-  transform: scale(1.12);
+  transform: scale(1.06);
 }
 .rail-link {
   color: var(--fg-muted);
