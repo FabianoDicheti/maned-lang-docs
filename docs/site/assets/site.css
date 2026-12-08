@@ -593,6 +593,26 @@ body.standalone .src { text-align: center; }
 }
 .tile-thumb:hover img { transform: scale(1.02); }
 
+/* The contributors on the index page, only where the right rail is hidden. */
+.people-inline { display: none; }
+@media (max-width: 1180px) {
+  .people-inline { display: block; margin: 1.4rem 0 .4rem; }
+  .people-inline h2 {
+    margin: 0 0 .7rem;
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+    color: var(--accent);
+    border: 0;
+    padding: 0;
+  }
+  .people-inline .avatars {
+    grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+    max-width: 36rem;
+  }
+}
+
 .community-cta {
   padding: .85rem 1.1rem;
   background: var(--bg-soft);

@@ -975,7 +975,7 @@ LANGS = (("en", "en", "English"), ("pt", "pt-BR", "Português"))
 COMMUNITY_TEXT = {
     "en": {"title": "Community", "by": "By", "and": ", ",
            "pr": "pull request #{n}", "commit": "commit {c}", "source": "Source",
-           "shots": "Screenshots", "empty": "No community tutorials yet.",
+           "shots": "Screenshots", "people": "Contributors", "empty": "No community tutorials yet.",
            "lede": "Maned projects written by the community, each runnable from a fresh "
                    "install, in English and Brazilian Portuguese. The screenshots and "
                    "diagrams are from our own runs of each project.",
@@ -984,7 +984,7 @@ COMMUNITY_TEXT = {
                     "(<a href=\"{repo}/blob/main/CONTRIBUTING.md\">how</a>)."},
     "pt": {"title": "Comunidade", "by": "Por", "and": ", ",
            "pr": "pull request #{n}", "commit": "commit {c}", "source": "Código",
-           "shots": "Capturas de tela", "empty": "Ainda não há tutoriais da comunidade.",
+           "shots": "Capturas de tela", "people": "Colaboradores", "empty": "Ainda não há tutoriais da comunidade.",
            "lede": "Projetos em Maned escritos pela comunidade, cada um executável a partir "
                    "de uma instalação nova, em inglês e em português. As capturas de tela e "
                    "os diagramas são das nossas próprias execuções de cada projeto.",
@@ -994,12 +994,8 @@ COMMUNITY_TEXT = {
 }
 
 
-def community_rail(prefix: str, lang: str) -> str:
-    """The right column's block under "On this page": every contributor's
-    avatar, then the way to the projects. Empty when no project was found."""
-    if not COMMUNITY_COUNT:
-        return ""
-    ui = UI[lang]
+def _avatars(prefix: str) -> str:
+    """Every contributor's avatar as a <ul class="avatars">, linking the profile."""
     tiles = []
     for login in COMMUNITY_PEOPLE:
         name = html.escape(login, quote=True)
@@ -1015,7 +1011,16 @@ def community_rail(prefix: str, lang: str) -> str:
         tiles.append(f'<li><a href="https://github.com/{name}" title="@{name}">'
                      f'<img src="{src}" alt="@{name}" width="96" height="96" '
                      f'loading="lazy" decoding="async"></a></li>')
-    people = f'<ul class="avatars">{"".join(tiles)}</ul>' if tiles else ""
+    return f'<ul class="avatars">{"".join(tiles)}</ul>' if tiles else ""
+
+
+def community_rail(prefix: str, lang: str) -> str:
+    """The right column's block under "On this page": every contributor's
+    avatar, then the way to the projects. Empty when no project was found."""
+    if not COMMUNITY_COUNT:
+        return ""
+    ui = UI[lang]
+    people = _avatars(prefix)
     return (f'<section class="community-rail"><h2>{ui["community"]}</h2>{people}'
             f'<h2>{ui["projects"]}</h2><a class="rail-link" href="{prefix}{ui["index"]}">'
             f'{ui["all_projects"]} →</a></section>')
@@ -1287,10 +1292,16 @@ def render_community_index(projects, code: str, out_dir: Path) -> str:
             + (f'<p class="tile-summary">{html.escape(summary)}</p>' if summary else "")
             + f"</div>{thumb}</li>"
         )
+    people = _avatars("../")
     listing = (f'<ul class="tiles">{"".join(tiles)}</ul>' if tiles
                else f'<p>{text["empty"]}</p>')
     body = (_lang_switch(code, lambda c: "index.html" if c == "en" else "index.pt.html")
-            + f'<p class="lede">{text["lede"]}</p>' + listing
+            + f'<p class="lede">{text["lede"]}</p>'
+            # The right rail (with the avatars) is hidden on narrow screens;
+            # this copy is shown only there.
+            + (f'<section class="people-inline"><h2>{text["people"]}</h2>{people}</section>'
+               if people else "")
+            + listing
             + f'<p class="community-cta">{text["write"].format(repo=MIRROR_REPO)}</p>')
     out = "community/index.html" if code == "en" else "community/index.pt.html"
     alternates = [("en", f"{SITE_URL}/community/index.html"),
