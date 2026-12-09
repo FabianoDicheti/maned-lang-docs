@@ -60,4 +60,4 @@ Each scenario directory contains inputs in `dados/`, outputs in `saida/`, the `p
 3. [Build and propagate the Markov chain](docs/03-markov.md)
 4. [Run the original model and interpret the map](docs/04-map.md)
 
-Verified on x86-64 Debian 13 under WSL 2 with Bash 5.2.37, Python 3.13.5, and Maned 0.4.3 (build `734ec0b`). Each stage in the build guide ran successfully. The two scenarios' CSVs matched byte for byte across languages, and the maps were tested in Edge 158.0.4370.61. Chapter 4 records the verification scope for the original model.
+Verified on x86-64 Debian 13 under WSL 2 with Bash 5.2.37, Python 3.13.5, and Maned 0.4.3 (build `734ec0b`). Each stage in the build guide ran successfully. The two scenarios' CSVs matched byte for byte across languages, and the maps were tested in Edge 158.0.4370.61. Chapter 4 records the verification scope for the original model. Also verified on macOS 26 (Apple silicon) with Python 3.14 and the same Maned build: every stage ran, the en and pt-br CSVs matched byte for byte, and both day-7 results above were reproduced exactly.

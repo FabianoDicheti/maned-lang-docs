@@ -60,4 +60,4 @@ Cada cenário tem entradas em `dados/`, saídas em `saida/`, os logs `prepare.lo
 3. [Montar e propagar a cadeia de Markov](docs/03-markov.md)
 4. [Executar o modelo original e interpretar o mapa](docs/04-mapa.md)
 
-Verificação em Debian 13 x86-64 no WSL 2, com Bash 5.2.37, Python 3.13.5 e Maned 0.4.3 (build `734ec0b`). Cada etapa do guia foi executada. Os CSVs dos dois cenários coincidiram byte a byte entre idiomas, e os mapas foram testados no Edge 158.0.4370.61. O capítulo 4 registra o escopo da verificação do modelo original.
+Verificação em Debian 13 x86-64 no WSL 2, com Bash 5.2.37, Python 3.13.5 e Maned 0.4.3 (build `734ec0b`). Cada etapa do guia foi executada. Os CSVs dos dois cenários coincidiram byte a byte entre idiomas, e os mapas foram testados no Edge 158.0.4370.61. O capítulo 4 registra o escopo da verificação do modelo original. Verificado também no macOS 26 (Apple silicon) com Python 3.14 e o mesmo build do Maned: todas as etapas rodaram, os CSVs em en e pt-br coincidiram byte a byte e os dois resultados do dia 7 acima foram reproduzidos exatamente.
